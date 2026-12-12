@@ -13,6 +13,10 @@ dependencies = [
     "simplekml",
 ]
 
+[project.scripts]
+# The one friendly command the operator runs to turn a session into a map.
+wimapper-map = "wimapper.process.run_process:main"
+
 [project.optional-dependencies]
 # Pi-only I2C driver for the IMU; not needed to process sessions off-device.
 pi = ["smbus2"]
