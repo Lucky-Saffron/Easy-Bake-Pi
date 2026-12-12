@@ -1,0 +1,24 @@
+# secure-link.service
+#
+# This tells the Raspberry Pi to run apply-identity.sh automatically every
+# time it powers on, BEFORE it joins any WiFi network. That way the Pi
+# already has its chosen name and MAC address the instant it appears on the
+# air — nobody ever sees its real, factory address.
+#
+# You do not edit or run this file yourself. setup.sh installs it for you.
+
+[Unit]
+Description=Easy-Bake-Pi secure-link: apply device name and MAC at boot
+# Run before the network comes up so the chosen MAC is in place first.
+Before=network-pre.target
+Wants=network-pre.target
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/secure-link/apply-identity.sh
+
+[Install]
+WantedBy=multi-user.target

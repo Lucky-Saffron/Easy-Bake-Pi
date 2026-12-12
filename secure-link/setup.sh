@@ -1,0 +1,400 @@
+#!/usr/bin/env bash
+#
+# setup.sh — Easy-Bake-Pi "secure-link" one-time setup.
+#
+# Run this ONCE on a fresh Raspberry Pi. It asks you a few simple questions,
+# then gets the Pi ready to accept a secure, private connection from your
+# phone (using Termux on Android or Terminus on iOS). It can also change the
+# name and the MAC "license plate" the Pi shows to the world, and turn on a
+# set of privacy protections so the Pi keeps a quiet footprint.
+#
+# Everything it sets up comes back automatically every time the Pi powers on,
+# so you only run this script the first time.
+#
+# Safe to run more than once — running it again just lets you change answers.
+#
+set -euo pipefail
+
+# ----------------------------------------------------------------------------
+# Basic checks before we start.
+# ----------------------------------------------------------------------------
+
+# This only makes sense on the Raspberry Pi (Linux).
+if [ "$(uname -s)" != "Linux" ]; then
+  echo "This setup only works on the Raspberry Pi (Linux)." >&2
+  exit 1
+fi
+
+# We need administrator ("root") powers to change system settings. If the
+# script was not started with sudo, restart it with sudo automatically.
+if [ "$(id -u)" -ne 0 ]; then
+  echo "Asking for administrator access (you may be prompted for your password)..."
+  exec sudo -E bash "$0" "$@"
+fi
+
+# Work out the normal (non-root) account, so we can set up that user's phone
+# login and tmux session. $SUDO_USER is the person who typed "sudo".
+TARGET_USER="${SUDO_USER:-${USER:-root}}"
+TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+[ -n "$TARGET_HOME" ] || TARGET_HOME="/root"
+
+# The folder this download lives in, and where we copy the boot worker to.
+SRC="$(cd "$(dirname "$0")" && pwd)"
+APP="/opt/secure-link"
+CONFIG_DIR="/etc/secure-link"
+CONFIG_FILE="$CONFIG_DIR/config"
+
+echo
+echo "======================================================================"
+echo " Easy-Bake-Pi  ·  Secure Link setup"
+echo "======================================================================"
+echo "This will prepare the Pi for a private phone connection and let you"
+echo "choose how the Pi appears on the network. It takes a few minutes."
+echo
+
+# ----------------------------------------------------------------------------
+# A tiny helper for yes/no questions. Default answer shown in CAPITALS.
+# ----------------------------------------------------------------------------
+ask_yes_no() {
+  local prompt="$1" default="$2" reply
+  read -r -p "$prompt " reply || reply=""
+  reply="${reply:-$default}"
+  case "$reply" in
+    [Yy]*) return 0 ;;
+    *)     return 1 ;;
+  esac
+}
+
+# ----------------------------------------------------------------------------
+# Step 1 of 6 — Install the small set of tools we rely on.
+# ----------------------------------------------------------------------------
+echo "[1/7] Installing the tools secure-link needs..."
+echo "      (openssh-server = the phone login; tmux = keeps your session alive;"
+echo "       ufw = a simple firewall; fail2ban = blocks password guessers)"
+apt-get update
+apt-get install -y openssh-server tmux ufw fail2ban
+echo "      Done."
+echo
+
+# ----------------------------------------------------------------------------
+# Step 2 of 6 — Choose the name the Pi presents.
+# ----------------------------------------------------------------------------
+echo "[2/7] What should the Pi appear as?"
+echo "      This is the name it answers to. A plain, unremarkable name draws"
+echo "      the least attention (for example: study-lamp, printer-2, kitchen)."
+CURRENT_NAME="$(hostname)"
+read -r -p "      Enter a name [keep '$CURRENT_NAME']: " DEVICE_NAME || DEVICE_NAME=""
+DEVICE_NAME="${DEVICE_NAME:-$CURRENT_NAME}"
+# Keep only safe characters so the name is always valid.
+DEVICE_NAME="$(echo "$DEVICE_NAME" | tr -cd 'A-Za-z0-9-' )"
+[ -n "$DEVICE_NAME" ] || DEVICE_NAME="$CURRENT_NAME"
+echo "      The Pi will appear as: $DEVICE_NAME"
+echo
+
+# ----------------------------------------------------------------------------
+# Step 3 of 6 — Choose the MAC "license plate".
+# ----------------------------------------------------------------------------
+echo "[3/7] How should the Pi's network address (its MAC) appear?"
+echo "      A MAC address is the unique license plate on every WiFi radio."
+echo "      Changing it means the Pi does not show its real factory address,"
+echo "      and can even look like a common household gadget."
+echo
+echo "      Which network radio should this apply to?"
+# List the real network interfaces (skip the internal 'lo' loopback).
+mapfile -t IFACES < <(ls /sys/class/net | grep -v '^lo$')
+if [ "${#IFACES[@]}" -eq 0 ]; then
+  echo "      No network interfaces found; skipping MAC changes."
+  MANAGED_INTERFACES=""
+  MAC_MODE="keep"
+  MAC_OUI=""
+else
+  for i in "${!IFACES[@]}"; do
+    printf "        %d) %s\n" "$((i+1))" "${IFACES[$i]}"
+  done
+  read -r -p "      Pick a number [1]: " ifnum || ifnum=""
+  ifnum="${ifnum:-1}"
+  MANAGED_INTERFACES="${IFACES[$((ifnum-1))]:-${IFACES[0]}}"
+  echo "      Chosen radio: $MANAGED_INTERFACES"
+  echo
+  echo "      Now pick how its address should look:"
+  echo "        1) Keep the real address (no change)"
+  echo "        2) Random address, fresh every boot (recommended for privacy)"
+  echo "        3) Look like an Apple phone/tablet"
+  echo "        4) Look like a Samsung phone"
+  echo "        5) Look like a home printer (HP)"
+  echo "        6) Look like a smart-home / IoT gadget (Amazon)"
+  echo "        7) Look like a laptop/PC network card (Intel)"
+  echo "        8) Look like a Bluetooth headphone/speaker (Bose)"
+  read -r -p "      Pick a number [2]: " macnum || macnum=""
+  macnum="${macnum:-2}"
+  MAC_OUI=""
+  case "$macnum" in
+    1) MAC_MODE="keep" ;;
+    2) MAC_MODE="random" ;;
+    3) MAC_MODE="preset"; MAC_OUI="a4:83:e7" ;;  # Apple
+    4) MAC_MODE="preset"; MAC_OUI="5c:0a:5b" ;;  # Samsung
+    5) MAC_MODE="preset"; MAC_OUI="3c:d9:2b" ;;  # Hewlett Packard
+    6) MAC_MODE="preset"; MAC_OUI="44:65:0d" ;;  # Amazon Technologies
+    7) MAC_MODE="preset"; MAC_OUI="a4:c3:f0" ;;  # Intel
+    8) MAC_MODE="preset"; MAC_OUI="04:52:c7" ;;  # Bose
+    *) MAC_MODE="random" ;;
+  esac
+  echo "      MAC choice saved (mode: $MAC_MODE)."
+fi
+echo
+
+# Save every choice so the boot service can re-apply it each time.
+mkdir -p "$CONFIG_DIR"
+cat > "$CONFIG_FILE" <<EOF
+# secure-link saved choices. Written by setup.sh. Safe to edit by hand.
+DEVICE_NAME="$DEVICE_NAME"
+MANAGED_INTERFACES="$MANAGED_INTERFACES"
+MAC_MODE="$MAC_MODE"
+MAC_OUI="$MAC_OUI"
+EOF
+chmod 644 "$CONFIG_FILE"
+
+# ----------------------------------------------------------------------------
+# Step 4 of 6 — Set up the secure phone login (SSH).
+# ----------------------------------------------------------------------------
+echo "[4/7] Setting up the secure phone login..."
+
+# Decide which port the login listens on. 22 is standard; a different number
+# is a little quieter because automated scanners look at 22 first.
+read -r -p "      Login port number [22]: " SSH_PORT || SSH_PORT=""
+SSH_PORT="${SSH_PORT:-22}"
+# Keep only digits so the port is always valid.
+SSH_PORT="$(echo "$SSH_PORT" | tr -cd '0-9')"
+[ -n "$SSH_PORT" ] || SSH_PORT=22
+
+# Check whether this account already has an SSH key installed. Key logins are
+# far safer than passwords, but we must never lock you out, so we only turn
+# off password logins when a key is actually present.
+AUTH_KEYS="$TARGET_HOME/.ssh/authorized_keys"
+PASSWORD_AUTH="yes"
+if [ -s "$AUTH_KEYS" ]; then
+  echo "      Found an SSH key for '$TARGET_USER'."
+  if ask_yes_no "      Turn OFF password logins and require that key? [Y/n]:" "Y"; then
+    PASSWORD_AUTH="no"
+  fi
+else
+  echo "      No SSH key is installed for '$TARGET_USER' yet, so password login"
+  echo "      will stay ON (otherwise you could not get in). You can add a key"
+  echo "      later and re-run this script to switch to key-only."
+fi
+
+# Write our own small, clearly-labelled settings file. Using a drop-in file
+# leaves the Pi's original SSH config untouched and easy to restore.
+install -d -m 755 /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/secure-link.conf <<EOF
+# Settings added by Easy-Bake-Pi secure-link. Delete this file to undo them.
+Port $SSH_PORT
+PasswordAuthentication $PASSWORD_AUTH
+PermitRootLogin no
+EOF
+
+systemctl enable --now ssh 2>/dev/null || systemctl enable --now sshd 2>/dev/null || true
+systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
+echo "      Phone login is ready on port $SSH_PORT (password login: $PASSWORD_AUTH)."
+echo
+
+# ----------------------------------------------------------------------------
+# Step 5 of 6 — Firewall, guard against guessers, and a lasting session.
+# ----------------------------------------------------------------------------
+echo "[5/7] Locking things down..."
+
+# Firewall: block everything coming in except the phone login.
+ufw --force reset >/dev/null 2>&1 || true
+ufw default deny incoming >/dev/null 2>&1 || true
+ufw default allow outgoing >/dev/null 2>&1 || true
+ufw allow "$SSH_PORT"/tcp >/dev/null 2>&1 || true
+ufw --force enable >/dev/null 2>&1 || true
+echo "      Firewall on: only the phone login ($SSH_PORT) is allowed in."
+
+# fail2ban watches for repeated bad passwords and blocks that source.
+systemctl enable --now fail2ban >/dev/null 2>&1 || true
+echo "      Password-guessing protection on."
+
+# A lasting tmux session: if your phone's signal drops, your work keeps
+# running and you simply reconnect to find it exactly where you left off.
+PROFILE="$TARGET_HOME/.bashrc"
+MARK="# >>> Easy-Bake-Pi secure-link tmux >>>"
+if [ -f "$PROFILE" ] && ! grep -qF "$MARK" "$PROFILE"; then
+  cat >> "$PROFILE" <<'EOF'
+
+# >>> Easy-Bake-Pi secure-link tmux >>>
+# When you log in from your phone, drop straight into a session named "link"
+# that survives dropped connections. Reconnect and your work is still there.
+if [ -n "$SSH_CONNECTION" ] && [ -z "$TMUX" ] && command -v tmux >/dev/null; then
+  tmux attach -t link 2>/dev/null || tmux new -s link
+fi
+# <<< Easy-Bake-Pi secure-link tmux <<<
+EOF
+  echo "      Your phone will reconnect to a session that survives dropouts."
+fi
+echo
+
+# ----------------------------------------------------------------------------
+# Step 6 of 7 — Optional private VPN tunnel (WireGuard).
+# ----------------------------------------------------------------------------
+echo "[6/7] Optional: a private VPN tunnel (WireGuard)."
+echo "      A VPN gives your phone one locked, encrypted tunnel to the Pi, even"
+echo "      over public WiFi or from across the internet. You set it up once by"
+echo "      scanning a QR code with the free 'WireGuard' phone app."
+echo
+if ask_yes_no "      Set up the WireGuard VPN now? [y/N]:" "N"; then
+  apt-get install -y wireguard qrencode
+  WG_DIR="/etc/wireguard"
+  install -d -m 700 "$WG_DIR"
+
+  # The VPN uses a UDP port. 51820 is the WireGuard default.
+  read -r -p "      VPN port number [51820]: " WG_PORT || WG_PORT=""
+  WG_PORT="$(echo "${WG_PORT:-51820}" | tr -cd '0-9')"
+  [ -n "$WG_PORT" ] || WG_PORT=51820
+
+  # The address the phone dials to find the Pi. On your own WiFi this is the
+  # Pi's local address (filled in for you). To connect from OUTSIDE your home,
+  # type your home's public address or a dynamic-DNS name instead, and set up
+  # port forwarding on your router — the README explains both in plain steps.
+  DEFAULT_EP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  read -r -p "      Address the phone will connect to [${DEFAULT_EP:-your-pi-address}]: " WG_ENDPOINT || WG_ENDPOINT=""
+  WG_ENDPOINT="${WG_ENDPOINT:-${DEFAULT_EP:-CHANGE-ME}}"
+
+  # Create the secret keys: one pair for the Pi, one pair for the phone.
+  umask 077
+  SERVER_PRIV="$(wg genkey)"; SERVER_PUB="$(printf '%s' "$SERVER_PRIV" | wg pubkey)"
+  CLIENT_PRIV="$(wg genkey)"; CLIENT_PUB="$(printf '%s' "$CLIENT_PRIV" | wg pubkey)"
+
+  # The Pi's side of the tunnel. Inside the tunnel the Pi is 10.9.0.1 and the
+  # phone is 10.9.0.2 — private addresses used only within the VPN.
+  cat > "$WG_DIR/wg0.conf" <<EOF
+[Interface]
+Address = 10.9.0.1/24
+ListenPort = $WG_PORT
+PrivateKey = $SERVER_PRIV
+
+[Peer]
+# Your phone
+PublicKey = $CLIENT_PUB
+AllowedIPs = 10.9.0.2/32
+EOF
+  chmod 600 "$WG_DIR/wg0.conf"
+
+  # The phone's side of the tunnel. You load this by scanning the QR code.
+  CLIENT_CONF="$TARGET_HOME/wireguard-phone.conf"
+  cat > "$CLIENT_CONF" <<EOF
+[Interface]
+PrivateKey = $CLIENT_PRIV
+Address = 10.9.0.2/24
+
+[Peer]
+PublicKey = $SERVER_PUB
+Endpoint = $WG_ENDPOINT:$WG_PORT
+# Send only traffic for the Pi through the tunnel (a "split tunnel").
+AllowedIPs = 10.9.0.1/32
+PersistentKeepalive = 25
+EOF
+  chown "$TARGET_USER:$TARGET_USER" "$CLIENT_CONF" 2>/dev/null || true
+  chmod 600 "$CLIENT_CONF"
+
+  # Open the VPN port in the firewall and start the tunnel now and at boot.
+  ufw allow "$WG_PORT"/udp >/dev/null 2>&1 || true
+  systemctl enable --now "wg-quick@wg0" >/dev/null 2>&1 || true
+
+  echo
+  echo "      VPN is on. On your phone: install the free 'WireGuard' app, tap +,"
+  echo "      choose 'Create from QR code', and scan this:"
+  echo
+  qrencode -t ansiutf8 < "$CLIENT_CONF" 2>/dev/null \
+    || echo "      (Could not draw the QR code; copy $CLIENT_CONF to your phone instead.)"
+  echo
+  echo "      The phone's config is also saved at: $CLIENT_CONF"
+  echo "      Once the VPN is connected, your phone reaches the Pi at 10.9.0.1,"
+  echo "      so you log in with:  ssh -p $SSH_PORT $TARGET_USER@10.9.0.1"
+  WG_ENABLED="yes"
+else
+  echo "      Skipped. You can run this script again any time to add the VPN."
+  WG_ENABLED="no"
+fi
+echo
+
+# ----------------------------------------------------------------------------
+# Step 7 of 7 — Optional extra privacy ("quiet footprint").
+# ----------------------------------------------------------------------------
+echo "[7/7] Extra privacy (optional but recommended)."
+echo "      This stops the Pi from announcing itself around the network:"
+echo "        - stop broadcasting its name over the local network (mDNS)"
+echo "        - stop telling the router its name when it connects (DHCP)"
+echo "        - keep the MAC you chose (stop the system re-randomizing it)"
+echo "        - turn off Bluetooth (one fewer signal in the air)"
+echo
+if ask_yes_no "      Apply these privacy protections now? [Y/n]:" "Y"; then
+  # Stop the service that advertises the Pi's name on the local network.
+  systemctl disable --now avahi-daemon.service avahi-daemon.socket >/dev/null 2>&1 || true
+
+  # Tell NetworkManager (used by Kali) not to leak the name to the router and
+  # not to override the MAC address we set at boot.
+  if [ -d /etc/NetworkManager ]; then
+    install -d -m 755 /etc/NetworkManager/conf.d
+    cat > /etc/NetworkManager/conf.d/00-secure-link.conf <<EOF
+# Added by Easy-Bake-Pi secure-link. Delete this file to undo.
+[connection]
+ipv4.dhcp-send-hostname=false
+ipv6.dhcp-send-hostname=false
+# "preserve" = keep whatever MAC is already set (the one we chose), do not change it.
+wifi.cloned-mac-address=preserve
+ethernet.cloned-mac-address=preserve
+EOF
+    systemctl reload NetworkManager >/dev/null 2>&1 || true
+  fi
+
+  # Turn off Bluetooth so the Pi is not broadcasting on that radio too.
+  systemctl disable --now bluetooth.service >/dev/null 2>&1 || true
+  rfkill block bluetooth >/dev/null 2>&1 || true
+
+  echo "      Privacy protections applied."
+else
+  echo "      Skipped. You can run this script again any time to turn them on."
+fi
+echo
+
+# ----------------------------------------------------------------------------
+# Install the boot worker and the service that runs it every power-on.
+# ----------------------------------------------------------------------------
+install -d -m 755 "$APP"
+install -m 755 "$SRC/apply-identity.sh" "$APP/apply-identity.sh"
+install -m 644 "$SRC/systemd/secure-link.service" /etc/systemd/system/secure-link.service
+systemctl daemon-reload
+systemctl enable secure-link.service >/dev/null 2>&1 || true
+
+# Apply the name/MAC right now so you do not have to reboot to see it work.
+"$APP/apply-identity.sh" || true
+
+# ----------------------------------------------------------------------------
+# Final instructions: how to connect from the phone.
+# ----------------------------------------------------------------------------
+PI_IPS="$(hostname -I 2>/dev/null || true)"
+echo "======================================================================"
+echo " All set. The Pi is ready for a secure phone connection."
+echo "======================================================================"
+echo
+echo "Connect from your phone like this:"
+echo
+echo "  Android (Termux app):   type   ssh -p $SSH_PORT $TARGET_USER@<Pi-IP>"
+echo "  iPhone/iPad (Terminus): new host, address <Pi-IP>, port $SSH_PORT,"
+echo "                          username $TARGET_USER"
+echo
+if [ -n "$PI_IPS" ]; then
+  echo "  <Pi-IP> right now is one of:  $PI_IPS"
+else
+  echo "  Find <Pi-IP> by running:  hostname -I"
+fi
+echo
+if [ "${WG_ENABLED:-no}" = "yes" ]; then
+  echo "VPN is set up: after connecting the WireGuard app on your phone, use"
+  echo "<Pi-IP> = 10.9.0.1 in the steps above to reach the Pi through the tunnel."
+  echo
+fi
+echo "Your choices are saved in $CONFIG_FILE and re-applied on every boot."
+echo "To change anything, just run this setup script again."
+echo
