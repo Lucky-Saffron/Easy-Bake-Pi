@@ -13,7 +13,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 APP=/opt/wimapper
 
 # Install the system tools needed to build a Python environment.
-sudo apt-get install -y python3-venv python3-pip i2c-tools
+sudo apt-get install -y python3-venv python3-pip i2c-tools gpsd
 
 # Create a private Python environment (the Pi blocks installing into system Python).
 sudo python3 -m venv "$APP/venv"
@@ -23,6 +23,9 @@ sudo "$APP/venv/bin/pip" install "$SRC[pi]"
 
 # Turn on the motion-sensor connection (I2C) so the Pi can talk to the sensor.
 sudo raspi-config nonint do_i2c 0 || echo "Could not enable I2C automatically; see the setup guide."
+
+# Make sure the GPS service (gpsd) is on; WiMapper reads the GPS puck through it.
+sudo systemctl enable --now gpsd.socket || echo "Could not start gpsd; see the setup guide."
 
 # Make the folder where walks are saved.
 sudo mkdir -p /var/lib/wimapper
