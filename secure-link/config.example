@@ -1,0 +1,26 @@
+# Example secure-link configuration.
+#
+# You do NOT need to edit this file. setup.sh writes the real one for you at
+# /etc/secure-link/config by asking you simple questions. This example is here
+# only so you can see what your answers end up looking like, and so you can
+# hand-edit the real file later if you ever want to.
+#
+# Each line is NAME="value". Lines starting with # are notes and are ignored.
+
+# The name the Pi answers to on the network and at the login prompt.
+DEVICE_NAME="study-lamp"
+
+# Which network radios/ports should get a changed MAC address, separated by
+# spaces. "wlan0" is the usual built-in WiFi. Leave empty ("") to change none.
+MANAGED_INTERFACES="wlan0"
+
+# How to set the MAC address ("license plate") of those interfaces:
+#   keep    = do not change it at all (use the Pi's real factory address)
+#   random  = a fresh, made-up address every boot (not tied to any brand)
+#   preset  = look like a chosen kind of device, using MAC_OUI below
+MAC_MODE="preset"
+
+# Only used when MAC_MODE="preset". The first three groups of the address,
+# which decide which maker the Pi appears to be. setup.sh fills this in from
+# the menu you pick; this example shows an Apple prefix.
+MAC_OUI="a4:83:e7"
