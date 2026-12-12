@@ -59,3 +59,33 @@ def test_device_without_packets_is_kept(tmp_path):
     con.close()
     cl = {d.mac: d for d in load_devices(db)}[CLIENT]
     assert cl.observations == ()
+
+
+def test_corrupt_device_json_does_not_crash(tmp_path):
+    db = tmp_path / "mini.kismet"
+    _build(db)
+    con = sqlite3.connect(db)
+    bad = "DE:AD:BE:EF:00:01"
+    con.execute("INSERT INTO devices VALUES (0,0,'kbad','IEEE802.11',?,'',?)", (bad, b"\xff\x00not json"))
+    con.execute("INSERT INTO devices VALUES (0,0,'kbad2','IEEE802.11','','',?)", ("{garbage",))
+    con.commit()
+    con.close()
+    devs = {d.mac: d for d in load_devices(db)}
+    assert bad in devs and devs[bad].kind == "client"  # kept via devmac
+    assert len(devs) == 3  # the corrupt row with no MAC is skipped
+
+
+def test_device_without_mac_skipped_and_null_sourcemac_ignored(tmp_path):
+    db = tmp_path / "mini.kismet"
+    _build(db)
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO devices VALUES (0,0,'knomac','IEEE802.11','','',?)",
+                (json.dumps({"kismet.device.base.type": "Wi-Fi AP"}),))
+    con.execute("INSERT INTO devices VALUES (0,0,'knull','IEEE802.11',NULL,'',NULL)")
+    con.execute("INSERT INTO packets VALUES (100,0,'IEEE802.11',NULL,'',-50)")
+    con.execute("INSERT INTO packets VALUES (100,0,'IEEE802.11','',  '',-50)")
+    con.commit()
+    con.close()
+    devs = load_devices(db)
+    assert sorted(d.mac for d in devs) == sorted([AP, CLIENT])
+    assert all(len(d.observations) == 3 for d in devs)
