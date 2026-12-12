@@ -24,6 +24,7 @@ def _encryption(crypt: str) -> str:
     c = (crypt or "").upper()
     if "WPA3" in c or "SAE" in c:
         return "WPA3"
+    # The brief restricts labels to open/WEP/WPA2/WPA3, so WPA/WPA1 collapsing to "WPA2" is a deliberate concession.
     if "WPA" in c:  # WPA, WPA1 and WPA2 all collapse to the WPA2 label
         return "WPA2"
     if "WEP" in c:
@@ -65,7 +66,7 @@ def load_devices(kismetdb_path: str | Path) -> list[Device]:
         # Packets: epoch time = ts_sec + ts_usec/1e6; signal is dBm (0 = not reported).
         pkts = con.execute(
             "SELECT sourcemac, ts_sec, ts_usec, signal FROM packets "
-            "WHERE signal IS NOT NULL AND signal != 0 ORDER BY ts_sec, ts_usec"
+            "WHERE sourcemac IS NOT NULL AND sourcemac != '' AND signal IS NOT NULL AND signal != 0 ORDER BY ts_sec, ts_usec"
         ).fetchall()
     finally:
         con.close()
@@ -78,8 +79,15 @@ def load_devices(kismetdb_path: str | Path) -> list[Device]:
 
     devices = []
     for devmac, blob in rows:
-        dev = json.loads(blob) if blob else {}
-        mac = devmac or dev.get("kismet.device.base.macaddr", "")
+        try:
+            dev = json.loads(blob) if blob else {}
+        except (ValueError, TypeError):  # corrupt/compressed/non-UTF8 row: keep going with devmac only
+            dev = {}
+        if not isinstance(dev, dict):
+            dev = {}
+        mac = devmac or dev.get("kismet.device.base.macaddr") or ""
+        if not mac:
+            continue  # no usable identity
         devices.append(
             Device(
                 mac=mac,
