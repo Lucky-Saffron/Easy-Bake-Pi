@@ -23,6 +23,9 @@ def test_load_imu_roundtrip_and_skips_corrupt(tmp_path):
         for s in good:
             writer.writerow([getattr(s, name) for name in IMU_CSV_HEADER])
         f.write("1000.06,0.1,0.2\n")  # truncated row: too few fields
+        f.write("1000.07,nan,0.0,9.8,0.0,0.0,0.0,20.0,-5.0,40.0\n")  # non-finite field
+        f.write("1000.08,abc,0.0,9.8,0.0,0.0,0.0,20.0,-5.0,40.0\n")  # non-float field
+        f.write("1000.09,0.1,0.2,9.8,0.0,0.0,0.0,20.0,-5.0,40.0,7.0\n")  # 11 fields
         f.write("\n")  # blank line after the data
 
     samples = load_imu(path)
