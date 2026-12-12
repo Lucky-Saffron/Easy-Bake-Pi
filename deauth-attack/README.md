@@ -10,6 +10,33 @@ standalone deauthentication device.
 > against networks and devices you own or have explicit, written permission to
 > test. Deauthenticating networks you do not control is illegal in many places.
 
+## What you need
+
+- A Raspberry Pi running **Kali Linux**.
+- An **Alfa USB WiFi antenna** (monitor-mode capable). The scripts put this card
+  into monitor mode and send the frames through it.
+- The **aircrack-ng** suite (`airmon-ng` and `aireplay-ng`), which is
+  pre-installed on Kali Linux — so there is nothing extra to install.
+
+## Get the scripts onto the Pi
+
+On the Pi, with it connected to the internet, open a Terminal and paste these
+two commands, pressing Enter after each.
+
+**1. Download the project:**
+
+```
+git clone https://github.com/Lucky-Saffron/Easy-Bake-Pi.git
+```
+
+**2. Go into the deauth-attack folder:**
+
+```
+cd Easy-Bake-Pi/deauth-attack
+```
+
+The two scripts described below are now in this folder.
+
 ## What is in this folder
 
 | File | Status | Use it for |
@@ -40,9 +67,10 @@ survey** — the script will not run until it is armed.
 
 Setting one of these scripts to run at boot takes a few steps.
 
-1. Copy the script to a folder of your choice and note its full path. For
-   example, in the Kali home folder the path would be
-   `/home/kali/DeauthScript.sh`.
+1. Note the script's full path. If you followed the download steps above as the
+   `kali` user, the single-target script is at
+   `/home/kali/Easy-Bake-Pi/deauth-attack/DeauthScript.sh` (replace `kali` with
+   your username if it is different).
 2. Give the script permission to run:
    ```
    sudo chmod +x DeauthScript.sh
