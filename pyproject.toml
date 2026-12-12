@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wimapper"
+version = "0.1.0"
+description = "Passive WiFi and motion survey tool that maps wireless devices onto a floor plan."
+requires-python = ">=3.11"
+# Core dependencies are kept to the minimum needed to process a session on a laptop.
+dependencies = [
+    "numpy",
+    "simplekml",
+]
+
+[project.optional-dependencies]
+# Pi-only I2C driver for the IMU; not needed to process sessions off-device.
+pi = ["smbus2"]
+# Test tooling.
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["wimapper"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
