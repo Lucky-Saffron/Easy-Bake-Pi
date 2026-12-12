@@ -35,8 +35,10 @@ onto that path.
     estimate,
   - full per-device metadata in a click-to-read form,
   - all **georeferenced** onto real-world overhead imagery.
-- Output as **KML/KMZ**, viewable in Google Earth in both 2D and 3D, reusing
-  the project's existing KML workflow.
+- Output as **KML/KMZ**, viewable in Google Earth in both 2D and 3D, in the
+  same viewer ecosystem the project already uses. (Note: this is a *new*
+  exporter. The existing `kismetdb_to_kml` is GPS-track-based and does not work
+  indoors; it is not reused.)
 - Fit the existing rig: Kismet for capture, systemd service for boot/run,
   Alfa card for the survey, GPS puck for the anchor.
 
@@ -72,9 +74,11 @@ onto that path.
   carry metre-scale uncertainty.
 - **GPS works only at entry.** It anchors the start; indoors it drops out.
   Position error grows the deeper into the building the operator goes.
-- **Operator discipline is part of the system.** Slow pace, trace the walls,
-  walk the interior programmatically (consistently clockwise or
-  counter-clockwise), and **return to the entry point** to close the loop.
+- **Operator discipline is part of the system.** Approach the entrance in a
+  straight line from open sky (so GPS gives heading before entry), then: slow
+  pace, trace the walls, walk the interior programmatically (consistently
+  clockwise or counter-clockwise), and **return to the entry point** to close
+  the loop.
 
 ## Approaches considered
 
@@ -116,14 +120,29 @@ a **separate future module** — a hidden, drop-and-leave presence/motion sensor
 
 ### Phase 1 — Capture (on the Pi, during the walk)
 
-All streams are timestamped against **one shared clock** (the Pi's monotonic
-clock) so they can be fused afterward. This shared timebase is the single most
-important capture requirement.
+All streams are timestamped against **one shared wall-clock (Unix epoch)
+timebase** so they can be fused afterward. This shared timebase is the single
+most important capture requirement, and it needs care on the Pi (builder call,
+resolved during review):
+
+- Kismet (run unmodified) logs epoch time, and a Pi has no battery-backed RTC,
+  so it boots to a bogus clock that can then **step** mid-walk when NTP or GPS
+  time arrives — which would silently shear the IMU↔WiFi alignment the whole
+  fusion depends on.
+- Resolution: **set the clock from the GPS puck before capture begins**, have
+  the IMU daemon log the same epoch clock as Kismet, and **suppress clock steps
+  for the duration of the capture** (e.g. disable NTP stepping while capturing;
+  record the monotonic↔epoch offset as a cross-check). Fusion is then a simple
+  timestamp join.
 
 - **WiFi:** Kismet on the Alfa interface, as the rig already does, logging every
   observed device to its kismetdb with timestamps and per-observation RSSI:
   MAC, vendor (OUI), encryption, channel, AP/client role, probe requests,
-  AP↔client associations.
+  AP↔client associations. Kismet channel-hops across 2.4/5 GHz by default, so
+  each device yields **sparse, irregular RSSI samples** as the operator passes
+  it (builder call: standard hopping, accept sparse data). This is why pace
+  matters — walk slowly — and why device-position uncertainty tracks how many
+  times each device was heard.
 - **Motion:** a new capture daemon samples the IMU (~50–100 Hz) to a timestamped
   log.
 - **GPS:** logged whenever a fix is available (primarily at/near entry).
@@ -140,9 +159,15 @@ important capture requirement.
    around the path to straighten it. Optionally reinforced by WiFi: when the
    same APs reappear at similar RSSI, constrain those path points to be near
    each other.
-3. **Georeferencing:** the GPS entry fix + initial heading transform the local
-   trajectory into real-world lat/long. With no fix, output stays in local
-   coordinates and says so.
+3. **Georeferencing:** the GPS fix + initial heading transform the local
+   trajectory into real-world lat/long. Heading does **not** come from the
+   magnetometer (unreliable indoors and near the body/electronics); it comes
+   from a short **pre-entry GPS track** — the operator approaches the entrance
+   in a straight line from open sky, and course-over-ground from successive
+   fixes gives the heading while the fix settles (builder call, resolved during
+   review; it adds one operator step — see discipline below). With no usable
+   fix, output stays in local coordinates and says so. A wrong initial heading
+   rotates the whole map about the entry point, so this step is load-bearing.
 4. **Geometry inference:** the wall-traced perimeter path becomes a polygon
    outline — the rough floor plan.
 5. **Device localisation:** for each device in the kismetdb, correlate its
