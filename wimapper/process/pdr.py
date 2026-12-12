@@ -29,6 +29,7 @@ def _segment_steps(t: np.ndarray, mag: np.ndarray) -> list[int]:
         return []
     dt = float(np.median(np.diff(t)))
     win = max(1, int(round(BASELINE_WINDOW_S / dt))) if dt > 0 else 1
+    win = min(win, n)  # a short segment must not outgrow itself (convolve "same" pads)
     kernel = np.ones(win) / win
     # Edge-corrected moving average so the baseline is valid at the ends.
     baseline = np.convolve(mag, kernel, mode="same") / np.convolve(np.ones(n), kernel, mode="same")
