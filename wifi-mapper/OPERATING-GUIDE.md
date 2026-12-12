@@ -1,4 +1,4 @@
-# WiMapper setup guide
+# WiMapper — Step-by-Step Operating Guide
 
 WiMapper records the wireless devices it hears and how you move while walking through a building. Afterwards it turns that into a map. It only listens; it never sends anything.
 
