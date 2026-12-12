@@ -98,6 +98,17 @@ concealment while moving, and it reuses hardware already in the kit.
 Rejected: LiDAR is optical and needs an unobstructed view of surfaces;
 concealment makes it impossible.
 
+**E — Active ranging (FTM / Wi-Fi RTT, 802.11mc/az).**
+Rejected. It is active and two-way (the device transmits ranging requests and
+handshakes each AP), which is detectable by any wireless IDS and breaks the
+covert premise. It ranges only APs that opt in as responders — it cannot range
+clients (phones, cameras, laptops) at all, which are most of the targets — and
+would only sharpen AP fixes, the targets RSSI already handles best. Enterprise
+AP support is sparse (a maintained compatibility list exists because it is not
+universal) and the Alfa card is not an FTM initiator, so it needs different
+hardware. Net negative here. A non-covert, AP-position-focused variant could
+justify FTM, but that is a different tool and out of scope.
+
 **D — WiFi CSI (nexmon_csi) to "see" geometry.**
 Rejected for this tool. CSI senses *moving people*, not static walls, and no
 method reconstructs a floor plan from passive, single-antenna, *mobile* CSI —
