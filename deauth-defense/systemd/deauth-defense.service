@@ -6,10 +6,11 @@ Wants=network.target
 
 [Service]
 Type=simple
-# WorkingDirectory must be the folder you cloned from GitHub (it contains the
-# "wifi_defense" folder). Change "kali" below if your username is different.
-WorkingDirectory=/home/kali/Easy-Bake-Pi
-# Edit the flags to match your install and role (see docs/OPERATING-GUIDE.md).
+# WorkingDirectory must be the "deauth-defense" folder inside the project you
+# cloned from GitHub (it contains the "wifi_defense" folder). Change "kali"
+# below if your username is different.
+WorkingDirectory=/home/kali/Easy-Bake-Pi/deauth-defense
+# Edit the flags to match your install and role (see OPERATING-GUIDE.md).
 ExecStart=/usr/bin/python3 -m wifi_defense --config /etc/deauth-defense.conf
 # Run as root: monitor mode, wpa_cli, hostapd_cli and ebtables all need it.
 User=root
