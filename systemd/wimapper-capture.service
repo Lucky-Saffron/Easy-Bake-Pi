@@ -1,0 +1,11 @@
+[Unit]
+Description=WiMapper motion capture
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/wimapper/venv/bin/python -m wimapper.capture --base-dir /var/lib/wimapper
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
