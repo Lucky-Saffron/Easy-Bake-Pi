@@ -9,6 +9,8 @@ converted to lat/lon, so no transform happens here.
 """
 import argparse
 import json
+import sqlite3
+import sys
 from pathlib import Path
 
 from wimapper.process.geometry import compute_geometry
@@ -87,7 +89,27 @@ def main() -> None:
         help="path to the Kismet .kismet database (auto-detected from the session's metadata if omitted)",
     )
     args = parser.parse_args()
-    process_session(args.session_dir, args.out_path, kismetdb=args.kismetdb)
+    # Only the CLI turns common operator mistakes into plain messages;
+    # process_session still raises normally for library callers.
+    try:
+        process_session(args.session_dir, args.out_path, kismetdb=args.kismetdb)
+    except FileNotFoundError as e:
+        missing = e.filename or "a required file"
+        print(
+            f"wimapper-map: could not find {missing}.\n"
+            f"Check that '{args.session_dir}' is a walk folder (it should contain "
+            "imu.csv, gps.jsonl and metadata.json) and that the name is spelled correctly.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    except sqlite3.Error:
+        print(
+            f"wimapper-map: could not open the Kismet recording"
+            + (f" '{args.kismetdb}'" if args.kismetdb else "")
+            + ".\nCheck that the --kismetdb path is correct and points to a .kismet file.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":
