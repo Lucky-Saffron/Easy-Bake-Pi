@@ -33,7 +33,7 @@ git clone https://github.com/Lucky-Saffron/Easy-Bake-Pi
 
 Go into the WiMapper folder.
 ```
-cd Easy-Bake-Pi
+cd Easy-Bake-Pi/wifi-mapper
 ```
 
 Install everything and turn it on. This can take a few minutes.
