@@ -125,3 +125,104 @@ blacklist brcmfmac
 blacklist brcmutil
 ```
 **However, note that while these blacklists are in place, the device will be incapable of conducting digital surveillance.**
+
+# Deauthentication Defense Daemon (defensive)
+
+An always-on, defensive countermeasure to deauthentication attacks. It is
+portable to any Linux device acting as a WiFi **client** or an **access
+point**, runs as a systemd service, watches for a source flooding
+deauth/disassoc frames, flags it, and takes the strongest defensive action
+physically available on the device. It sends no attack frames.
+
+## The honest limit you must understand first
+
+**A device cannot filter deauth frames out of the air.** On an open or
+pre-802.11w network, deauth/disassoc are *unauthenticated* management frames;
+the radio has no way to reject a spoofed one. There is no firewall rule for RF.
+So the daemon has two postures, and it always tells you which one is in force:
+
+1. **Prevention — 802.11w / PMF (the only true block).** Where both ends
+   support Protected Management Frames (and especially WPA3/SAE), a spoofed
+   deauth is cryptographically ignored and the flood simply does nothing. The
+   daemon detects and (optionally) enforces this. **This is also what protects
+   your WPA handshake**, because with PMF on you are never forced to reconnect.
+
+2. **Mitigation (when PMF is unavailable).** The daemon cannot block the frames,
+   so it: flags the flood with full metadata and a confidence label; protects
+   the handshake by holding off reassociation and locking to the known-good
+   BSSID (so you do not leak a fresh handshake on every forced reconnect);
+   blacklists the attacker where that is genuinely enforceable (AP: `hostapd`
+   deny ACL; client: `ebtables` drop of an associated peer's data frames); and
+   alerts the operator.
+
+Two facts baked into the design: a deauth frame's source address is almost
+always **spoofed to be the AP's own BSSID**, so the daemon reports attacker
+identity as *low confidence* and **never blacklists the current BSSID** (doing
+so would complete the attack). And a MAC blacklist cannot touch deauth frames
+at all — it only governs ordinary traffic.
+
+## New here? Start with the step-by-step guide
+
+If you are not comfortable with the command line, follow
+**[docs/OPERATING-GUIDE.md](docs/OPERATING-GUIDE.md)** instead of this section.
+It walks you through every literal command, from downloading the project off
+GitHub to running it on the Pi and setting it to start on boot, assuming no
+prior software experience.
+
+## Requirements
+
+- Python 3 and `scapy` (both present on Kali): `sudo apt install python3-scapy`
+- A monitor-mode-capable interface to see the air. Ideally a **second**
+  interface, so one stays associated (client) or serving (AP) while the other
+  sniffs. On a single-radio device the daemon runs a reduced mode (PMF
+  prevention + connection watching) and says so.
+- `iw`, `wpa_supplicant`/`wpa_cli`, `hostapd`/`hostapd_cli`, `ebtables` as
+  needed for the role.
+
+## Install and run
+
+```
+# create a monitor interface to watch the air
+sudo airmon-ng start wlan1        # -> wlan1mon
+
+# dry run first: logs everything it WOULD do, changes nothing
+sudo python3 -m wifi_defense --role client --monitor-iface wlan1mon \
+    --managed-iface wlan0 --dry-run -v
+
+# live
+sudo python3 -m wifi_defense --config /etc/deauth-defense.conf
+```
+
+See `deauth-defense.conf.example` for every setting. Note the monitor interface
+will conflict with the attack/survey scripts if run at the same time — give the
+defense daemon its own radio.
+
+## Run on boot (systemd)
+
+A unit file is provided at `systemd/deauth-defense.service`. Edit its
+`ExecStart` for your install and role, then:
+
+```
+sudo cp deauth-defense.conf.example /etc/deauth-defense.conf   # and edit it
+sudo cp systemd/deauth-defense.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now deauth-defense.service
+sudo systemctl stop deauth-defense.service                     # to disable
+```
+
+## Tests
+
+```
+pip install pytest scapy
+python3 -m pytest tests/ -q
+```
+
+All radio and command I/O is mocked, so the full suite runs with no hardware
+and no root.
+
+## Shared detection module
+
+Detection logic (`wifi_defense/detection.py`) is shared with the passive deauth
+*detector*. It is import-safe (no root, no I/O on import). The detector owns the
+canonical copy; this daemon imports it unchanged and adds the prevention and
+countermeasure layers on top.
