@@ -84,12 +84,14 @@ git clone https://github.com/Lucky-Saffron/Easy-Bake-Pi.git
 Then move into the folder you just downloaded:
 
 ```
-cd /home/kali/Easy-Bake-Pi
+cd /home/kali/Easy-Bake-Pi/deauth-defense
 ```
 
-You are now **inside** the project folder. This matters: the daemon must be
-started from here (or told where here is — the service file in Section 7 does
-that for you). To confirm you are in the right place, run:
+You are now **inside** this tool's folder (the whole project lives in
+`Easy-Bake-Pi`; this defense tool lives in the `deauth-defense` folder inside
+it). This matters: the daemon must be started from here (or told where here is
+— the service file in Section 7 does that for you). To confirm you are in the
+right place, run:
 
 ```
 ls
@@ -200,7 +202,7 @@ starts it by itself every time it powers on.
 **Step 7a — create your settings file.** Copy the example and open it to edit:
 
 ```
-sudo cp /home/kali/Easy-Bake-Pi/deauth-defense.conf.example /etc/deauth-defense.conf
+sudo cp /home/kali/Easy-Bake-Pi/deauth-defense/deauth-defense.conf.example /etc/deauth-defense.conf
 sudo nano /etc/deauth-defense.conf
 ```
 
@@ -213,7 +215,7 @@ exit.
 the username is right:
 
 ```
-sudo nano /home/kali/Easy-Bake-Pi/systemd/deauth-defense.service
+sudo nano /home/kali/Easy-Bake-Pi/deauth-defense/systemd/deauth-defense.service
 ```
 
 If your username is not `kali`, change the `WorkingDirectory=/home/kali/...`
@@ -221,7 +223,7 @@ line to your folder. Save (Ctrl+O, Enter) and exit (Ctrl+X). Then copy it into
 place:
 
 ```
-sudo cp /home/kali/Easy-Bake-Pi/systemd/deauth-defense.service /etc/systemd/system/
+sudo cp /home/kali/Easy-Bake-Pi/deauth-defense/systemd/deauth-defense.service /etc/systemd/system/
 ```
 
 **Step 7c — turn it on.** These three commands load the service, start it now,
