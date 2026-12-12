@@ -163,8 +163,6 @@ canonical copy; the defense daemon imports it unchanged and adds the prevention
 and countermeasure layers on top. That way both tools detect attacks
 identically.
 
-Design specs for both tools are in the [`specs/`](specs/) folder.
-
 ## Tests
 
 All radio and command I/O is mocked, so the full suite runs with no hardware and
