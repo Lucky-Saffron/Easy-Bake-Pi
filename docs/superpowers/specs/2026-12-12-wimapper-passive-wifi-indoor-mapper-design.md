@@ -196,6 +196,27 @@ resolved during review):
 - Overhead-imagery sourcing for the overlay (operator supplies image + corner
   coordinates, vs. fetching tiles).
 
+## Operating envelope and acceptance bar
+
+- **Target environment:** an office building — hallways, corridors, offices,
+  meeting rooms. Not warehouses or campuses. This scale keeps a single
+  return-to-start loop closure viable as the primary drift correction (with
+  WiFi re-sighting constraints as reinforcement); warehouse-scale mid-walk
+  correction points are explicitly out of scope for v1.
+- **Map is "useful" when:** after the walk, the operator can read it and come
+  away with a general, repeatable understanding of the path taken and the
+  building's layout — enough to plan and re-walk it later. Architectural
+  precision is not required; readability and correct topology (which rooms
+  connect to which, off which corridor) are.
+- **Device placement bar:** at minimum, correct **room-level** placement — the
+  map directs the operator to the room a device is in. Closer is better;
+  **within a few meters**, enough to then visually confirm the device, is the
+  accepted target.
+- **Validation:** there is no survey-grade ground truth, so success is checked
+  by walking a known office, then confirming on the output that (a) the path
+  and room topology are readable and match reality, and (b) a sample of devices
+  resolve to the correct room. This is the agreed test method.
+
 ## Open scope assumptions (confirm at approval)
 
 - **Single-floor v1.** Multi-floor is a stated future extension (needs a
