@@ -28,7 +28,7 @@ Do this once, with the Pi connected to the internet. Open the Terminal on the Pi
 
 Download WiMapper.
 ```
-git clone https://github.com/Lucky-Saffron/Easy-Bake-Pi
+git clone https://github.com/Lucky-Saffron/Easy-Bake-Pi/wifi-mapper
 ```
 
 Go into the WiMapper folder.
