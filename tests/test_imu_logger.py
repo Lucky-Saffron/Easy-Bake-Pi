@@ -28,3 +28,20 @@ def test_logger_writes_header_and_rows(tmp_path):
     samples = load_imu(out)
     assert len(samples) >= 1
     assert samples[0].ax == 1.0
+
+
+class FlakySensor(FakeImuSensor):
+    """Raises OSError on the first read, then behaves normally."""
+
+    def read(self):
+        if self.count == 0:
+            self.count += 1
+            raise OSError("i2c glitch")
+        return super().read()
+
+
+def test_logger_skips_oserror(tmp_path):
+    stop = threading.Event()
+    out = tmp_path / "imu.csv"
+    run_logger(FlakySensor(stop, n=4), out, 1000.0, stop)
+    assert len(load_imu(out)) >= 1
