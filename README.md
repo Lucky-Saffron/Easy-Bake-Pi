@@ -12,7 +12,7 @@ browse to the one you need and follow it start to finish.
 | **[wifi-mapper/](wifi-mapper/)** | WiMapper | Walk once around a building and get a map of its floor plan with every Wi-Fi device marked on it. Listens only. | Passive / observe |
 | **[deauth-attack/](deauth-attack/)** | Deauthentication Scripts | Boot-time scripts that send 802.11 deauthentication frames at chosen targets. | Offensive |
 | **[deauth-defense/](deauth-defense/)** | Deauth Detection & Defense | A passive detector that spots deauth attacks, plus an always-on daemon that defends against them. Sends no attack frames. | Defensive |
-| **[secure-link/](secure-link/)** | Secure Link | One-time setup that gets the Pi ready for a private, encrypted login from your phone (Termux/Terminus), lets you rename it and change its MAC address, and hardens its footprint. | Setup / hardening |
+| **[secure-link/](secure-link/)** | Secure Link | One-time setup that gets the Pi ready for a private, encrypted login from your phone (Termux/Terminus), with an optional WireGuard VPN, a rename, MAC-address disguises, and footprint hardening. | Setup / hardening |
 
 **New here?** Open the folder for the tool you want and read its `README.md`.
 Each folder is self-contained — you do not need to read the others.

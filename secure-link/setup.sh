@@ -68,7 +68,7 @@ ask_yes_no() {
 # ----------------------------------------------------------------------------
 # Step 1 of 6 — Install the small set of tools we rely on.
 # ----------------------------------------------------------------------------
-echo "[1/6] Installing the tools secure-link needs..."
+echo "[1/7] Installing the tools secure-link needs..."
 echo "      (openssh-server = the phone login; tmux = keeps your session alive;"
 echo "       ufw = a simple firewall; fail2ban = blocks password guessers)"
 apt-get update
@@ -79,7 +79,7 @@ echo
 # ----------------------------------------------------------------------------
 # Step 2 of 6 — Choose the name the Pi presents.
 # ----------------------------------------------------------------------------
-echo "[2/6] What should the Pi appear as?"
+echo "[2/7] What should the Pi appear as?"
 echo "      This is the name it answers to. A plain, unremarkable name draws"
 echo "      the least attention (for example: study-lamp, printer-2, kitchen)."
 CURRENT_NAME="$(hostname)"
@@ -94,7 +94,7 @@ echo
 # ----------------------------------------------------------------------------
 # Step 3 of 6 — Choose the MAC "license plate".
 # ----------------------------------------------------------------------------
-echo "[3/6] How should the Pi's network address (its MAC) appear?"
+echo "[3/7] How should the Pi's network address (its MAC) appear?"
 echo "      A MAC address is the unique license plate on every WiFi radio."
 echo "      Changing it means the Pi does not show its real factory address,"
 echo "      and can even look like a common household gadget."
@@ -124,6 +124,7 @@ else
   echo "        5) Look like a home printer (HP)"
   echo "        6) Look like a smart-home / IoT gadget (Amazon)"
   echo "        7) Look like a laptop/PC network card (Intel)"
+  echo "        8) Look like a Bluetooth headphone/speaker (Bose)"
   read -r -p "      Pick a number [2]: " macnum || macnum=""
   macnum="${macnum:-2}"
   MAC_OUI=""
@@ -135,6 +136,7 @@ else
     5) MAC_MODE="preset"; MAC_OUI="3c:d9:2b" ;;  # Hewlett Packard
     6) MAC_MODE="preset"; MAC_OUI="44:65:0d" ;;  # Amazon Technologies
     7) MAC_MODE="preset"; MAC_OUI="a4:c3:f0" ;;  # Intel
+    8) MAC_MODE="preset"; MAC_OUI="04:52:c7" ;;  # Bose
     *) MAC_MODE="random" ;;
   esac
   echo "      MAC choice saved (mode: $MAC_MODE)."
@@ -155,7 +157,7 @@ chmod 644 "$CONFIG_FILE"
 # ----------------------------------------------------------------------------
 # Step 4 of 6 — Set up the secure phone login (SSH).
 # ----------------------------------------------------------------------------
-echo "[4/6] Setting up the secure phone login..."
+echo "[4/7] Setting up the secure phone login..."
 
 # Decide which port the login listens on. 22 is standard; a different number
 # is a little quieter because automated scanners look at 22 first.
@@ -199,7 +201,7 @@ echo
 # ----------------------------------------------------------------------------
 # Step 5 of 6 — Firewall, guard against guessers, and a lasting session.
 # ----------------------------------------------------------------------------
-echo "[5/6] Locking things down..."
+echo "[5/7] Locking things down..."
 
 # Firewall: block everything coming in except the phone login.
 ufw --force reset >/dev/null 2>&1 || true
@@ -233,9 +235,93 @@ fi
 echo
 
 # ----------------------------------------------------------------------------
-# Step 6 of 6 — Optional extra privacy ("quiet footprint").
+# Step 6 of 7 — Optional private VPN tunnel (WireGuard).
 # ----------------------------------------------------------------------------
-echo "[6/6] Extra privacy (optional but recommended)."
+echo "[6/7] Optional: a private VPN tunnel (WireGuard)."
+echo "      A VPN gives your phone one locked, encrypted tunnel to the Pi, even"
+echo "      over public WiFi or from across the internet. You set it up once by"
+echo "      scanning a QR code with the free 'WireGuard' phone app."
+echo
+if ask_yes_no "      Set up the WireGuard VPN now? [y/N]:" "N"; then
+  apt-get install -y wireguard qrencode
+  WG_DIR="/etc/wireguard"
+  install -d -m 700 "$WG_DIR"
+
+  # The VPN uses a UDP port. 51820 is the WireGuard default.
+  read -r -p "      VPN port number [51820]: " WG_PORT || WG_PORT=""
+  WG_PORT="$(echo "${WG_PORT:-51820}" | tr -cd '0-9')"
+  [ -n "$WG_PORT" ] || WG_PORT=51820
+
+  # The address the phone dials to find the Pi. On your own WiFi this is the
+  # Pi's local address (filled in for you). To connect from OUTSIDE your home,
+  # type your home's public address or a dynamic-DNS name instead, and set up
+  # port forwarding on your router — the README explains both in plain steps.
+  DEFAULT_EP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  read -r -p "      Address the phone will connect to [${DEFAULT_EP:-your-pi-address}]: " WG_ENDPOINT || WG_ENDPOINT=""
+  WG_ENDPOINT="${WG_ENDPOINT:-${DEFAULT_EP:-CHANGE-ME}}"
+
+  # Create the secret keys: one pair for the Pi, one pair for the phone.
+  umask 077
+  SERVER_PRIV="$(wg genkey)"; SERVER_PUB="$(printf '%s' "$SERVER_PRIV" | wg pubkey)"
+  CLIENT_PRIV="$(wg genkey)"; CLIENT_PUB="$(printf '%s' "$CLIENT_PRIV" | wg pubkey)"
+
+  # The Pi's side of the tunnel. Inside the tunnel the Pi is 10.9.0.1 and the
+  # phone is 10.9.0.2 — private addresses used only within the VPN.
+  cat > "$WG_DIR/wg0.conf" <<EOF
+[Interface]
+Address = 10.9.0.1/24
+ListenPort = $WG_PORT
+PrivateKey = $SERVER_PRIV
+
+[Peer]
+# Your phone
+PublicKey = $CLIENT_PUB
+AllowedIPs = 10.9.0.2/32
+EOF
+  chmod 600 "$WG_DIR/wg0.conf"
+
+  # The phone's side of the tunnel. You load this by scanning the QR code.
+  CLIENT_CONF="$TARGET_HOME/wireguard-phone.conf"
+  cat > "$CLIENT_CONF" <<EOF
+[Interface]
+PrivateKey = $CLIENT_PRIV
+Address = 10.9.0.2/24
+
+[Peer]
+PublicKey = $SERVER_PUB
+Endpoint = $WG_ENDPOINT:$WG_PORT
+# Send only traffic for the Pi through the tunnel (a "split tunnel").
+AllowedIPs = 10.9.0.1/32
+PersistentKeepalive = 25
+EOF
+  chown "$TARGET_USER:$TARGET_USER" "$CLIENT_CONF" 2>/dev/null || true
+  chmod 600 "$CLIENT_CONF"
+
+  # Open the VPN port in the firewall and start the tunnel now and at boot.
+  ufw allow "$WG_PORT"/udp >/dev/null 2>&1 || true
+  systemctl enable --now "wg-quick@wg0" >/dev/null 2>&1 || true
+
+  echo
+  echo "      VPN is on. On your phone: install the free 'WireGuard' app, tap +,"
+  echo "      choose 'Create from QR code', and scan this:"
+  echo
+  qrencode -t ansiutf8 < "$CLIENT_CONF" 2>/dev/null \
+    || echo "      (Could not draw the QR code; copy $CLIENT_CONF to your phone instead.)"
+  echo
+  echo "      The phone's config is also saved at: $CLIENT_CONF"
+  echo "      Once the VPN is connected, your phone reaches the Pi at 10.9.0.1,"
+  echo "      so you log in with:  ssh -p $SSH_PORT $TARGET_USER@10.9.0.1"
+  WG_ENABLED="yes"
+else
+  echo "      Skipped. You can run this script again any time to add the VPN."
+  WG_ENABLED="no"
+fi
+echo
+
+# ----------------------------------------------------------------------------
+# Step 7 of 7 — Optional extra privacy ("quiet footprint").
+# ----------------------------------------------------------------------------
+echo "[7/7] Extra privacy (optional but recommended)."
 echo "      This stops the Pi from announcing itself around the network:"
 echo "        - stop broadcasting its name over the local network (mDNS)"
 echo "        - stop telling the router its name when it connects (DHCP)"
@@ -304,6 +390,11 @@ else
   echo "  Find <Pi-IP> by running:  hostname -I"
 fi
 echo
+if [ "${WG_ENABLED:-no}" = "yes" ]; then
+  echo "VPN is set up: after connecting the WireGuard app on your phone, use"
+  echo "<Pi-IP> = 10.9.0.1 in the steps above to reach the Pi through the tunnel."
+  echo
+fi
 echo "Your choices are saved in $CONFIG_FILE and re-applied on every boot."
 echo "To change anything, just run this setup script again."
 echo
