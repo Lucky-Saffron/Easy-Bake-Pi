@@ -1,0 +1,3 @@
+# Python dependencies for the wifi_defense detector/daemon.
+# scapy ships with Kali; install elsewhere with: pip install scapy
+scapy>=2.5

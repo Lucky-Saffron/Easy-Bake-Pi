@@ -1,0 +1,48 @@
+# Example configuration for the deauthentication defense daemon.
+# Copy to /etc/deauth-defense.conf and edit for your device.
+# Every value here is also overridable on the command line.
+
+[defense]
+# Role of the device being defended: auto | client | ap
+# auto -> treated as "ap" if ap_iface is set, otherwise "client".
+role = auto
+
+# Monitor-mode interface used to SEE deauth frames in the air.
+# Create one first, e.g.:  sudo airmon-ng start wlan1   (gives wlan1mon)
+monitor_iface = wlan1mon
+
+# Client role: the associated station link you are protecting.
+managed_iface = wlan0
+# Interface name passed to wpa_cli (usually the same as managed_iface).
+wpa_ctrl_iface = wlan0
+
+# AP role: the radio serving clients, and the hostapd_cli control interface.
+#ap_iface = wlan0
+#hostapd_iface = wlan0
+
+# Channel the monitor interface is tuned to (for annotating events).
+channel = 6
+
+# Detection / flagging.
+window_seconds = 10
+# Deauth/disassoc frames from one source within the window that mark a flood.
+# Normal roaming is a handful; a flood is dozens. Raise if you see false flags.
+rate_threshold = 20
+# Minimum seconds between repeated flags/actions for the same source.
+flag_cooldown_seconds = 15
+
+# Countermeasures (only used when PMF is NOT already blocking the attack).
+# Seconds to hold off reassociation under attack, so the host does not leak a
+# fresh WPA handshake on every forced reconnect.
+reconnect_holdoff_seconds = 20
+# AP role: deny the flagged client MAC. Client role: ebtables-drop a flagged
+# associated peer's data frames. Never applies to the current BSSID.
+blacklist_enabled = true
+
+# Log intended countermeasures without executing them (safe to leave off once
+# you trust the thresholds). Good for first runs on live traffic.
+dry_run = false
+
+# Optional shell command run on each flag; the event summary is appended as a
+# final argument. Leave empty to disable. Example: a script that blinks an LED.
+alert_hook =
