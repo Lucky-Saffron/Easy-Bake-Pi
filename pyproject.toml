@@ -19,8 +19,8 @@ pi = ["smbus2"]
 # Test tooling.
 dev = ["pytest"]
 
-[tool.setuptools]
-packages = ["wimapper"]
+[tool.setuptools.packages.find]
+include = ["wimapper*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
