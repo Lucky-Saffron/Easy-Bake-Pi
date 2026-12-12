@@ -55,8 +55,9 @@ kismetdb_to_kml --in [Original Kismet file] --out [Converted File Name].kml
 
 Replace the bracketed names with your own file names.
 
-## Coming soon: WiMapper
+## See also: WiMapper
 
-This project's long-term goal is **WiMapper** — a tool that maps the layout of
-a physical space from WiFi signal strength (RSSI) and channel information. When
-that tool is ready it will live here, alongside the Kismet survey workflow.
+If you want a finished floor-plan map rather than a raw capture, the
+**[wifi-mapper/](../wifi-mapper/)** tool walks you once around a building and
+produces a map with every Wi-Fi device marked on it. It listens only, just like
+this survey workflow.
