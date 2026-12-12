@@ -1,71 +1,34 @@
 # Easy-Bake-Pi
-Quick and easy setup for raspberry-pi wardriving rig.
 
-# Hardware and Software Requirements 
-The hardware consists of a raspberry pi, preferably a 4 or 5, an Alfa USB external wifi antenna, and a USB GPS puck (optional)
-The software requirements are: KISMET and the AIRCRACK-NG suite of tools (specifically airmon-ng and aireplay-ng), as well as any drivers needed to support the Alfa WiFi card, and/or GPS module.
-- Flashing an SD card with Kali Linux is probably the easiest way to get everything setup. A headless Kali image will reduce time-to-boot, but a head-on Kali image makes it easier to analyze the captured data afterwards. Both work fine, though.
+A one-stop collection of WiFi tools for a Raspberry Pi field rig. Each tool
+lives in its own folder with its own step-by-step instructions, so you can
+browse to the one you need and follow it start to finish.
 
-# Setting up a service to run on boot
+## The tools
 
-## For WiFi Surveys:
-Kismet has a built in service (at least when running it from a fresh Kali image), so setting it to run on boot is very simple. 
-``` 
-sudo systemctl enable kismet
-```
-Disabling it is equally as simple.
-``` 
-sudo systemctl disable kismet
-```
-While Kismet is enabled via systemctl it will always start on boot. It is important to keep track of this, as Kismet will pull resources and will slow the machine down if you are attempting to perform any work on it while it is still capturing in the background. It will also save the files to a preconfigured location, but this can be changed in the kismet.conf file. Deleting the saved capture files will be necessary in order to keep the fileshare tidy. 
+| Folder | Tool | What it does | Posture |
+| --- | --- | --- | --- |
+| **[wifi-survey/](wifi-survey/)** | WiFi Survey & Mapping | Capture the WiFi around you with Kismet to map and analyze a physical space (wardriving). | Passive / observe |
+| **[deauth-attack/](deauth-attack/)** | Deauthentication Scripts | Boot-time scripts that send 802.11 deauthentication frames at chosen targets. | Offensive |
+| **[deauth-defense/](deauth-defense/)** | Deauth Detection & Defense | A passive detector that spots deauth attacks, plus an always-on daemon that defends against them. Sends no attack frames. | Defensive |
 
-Once you have conducted a collection with Kismet, you will need to convert the file into a usable format with the following command:
-```
-kismetdb_to_pcap --in [Original Kismet file] --out [Converted File Name].pcap
-```
-The same can be done to convert the file to a kml, for use with **gpsprune**.
-```
-kismetdb_to_kml --in [Original Kismet file] --out [Converted File Name].kml
-```
+**New here?** Open the folder for the tool you want and read its `README.md`.
+Each folder is self-contained — you do not need to read the others.
 
-## For Deauthentication:
-Setting our own script up to run as its own service on boot requires a few more steps than it does to set up Kismet. 
+## Hardware you will need
 
-1. Take the DeauthScript.sh file and place it into the directory of your choice. Make note of the entire filepath to the file. For example, if you've placed it in the home Kali directory it will be as such: /home/kali/DeauthScript.sh
-2. Ensure that the script has full permissions to read and write with the following command:
-```
-sudo chmod +x DeauthScript.sh
-```
-3. Create a .service file within the system directory.
-```
-sudo nano /etc/systemd/system/DeauthScript.service
-```
-4. Edit the .service file as you are creating it. Include the following:
-```
-[Unit]
-Description=Deauth Script on boot
-After=network.target
+The tools share one basic field rig:
 
-[Service]
-Type=simple
-ExecStart=[PATH/TO/SCRIPT]/DeauthScript.sh
-TimeoutStartSec=0
+- A **Raspberry Pi** (a Pi 4 or 5 is best).
+- An **Alfa USB external WiFi antenna** — a WiFi adapter that can run in
+  "monitor mode" so it can listen to the air. The Pi's built-in WiFi cannot do
+  everything these tools need on its own.
+- A **USB GPS puck** (optional) — only needed if you want map coordinates while
+  surveying.
 
-[Install]
-WantedBy=multi-user.target
-```
-5. Lastly, reload the systemd daemon and enable the service file for the script:
-```
-sudo systemctl daemon-reload
-```
-```
-sudo systemctl enable DeauthScript.service
-```
-**In the case you need to turn on the Pi while the script is still armed, you may TEMPORARILY disable the service with:**
-```
-sudo systemctl stop DeauthScript.service
-```
-**Do not forget to edit the Deauth Script to include the target MAC addresses recovered from digital surveillance.**
+Some tools (the defense daemon especially) work best with **two** WiFi
+interfaces: the Pi's built-in radio plus one Alfa adapter. Each tool's README
+says exactly what it needs.
 
 # Disabling onboard WiFi
 When deauthenticating it is important to disable the onboard WiFi on the Pi (which is a broadcom chip, from what I've seen). This is to decrease the likelihood that the Pi can be targeted while conducting its deauthentication, and also to prevent the software from unintentionally selecting the wrong wlan interface on boot. 
@@ -137,3 +100,31 @@ Open the `.kmz` file in [Google Earth](https://earth.google.com/). In the **2D**
 - **No devices show up on the map:** make sure Kismet was running during the walk, and that the walk was long enough for it to hear something more than once.
 
 See [docs/wimapper-setup.md](docs/wimapper-setup.md) for more detail and more troubleshooting.
+## Software you will need
+
+- **Kali Linux** on the Pi is the easiest starting point — it already includes
+  most of the tools below. Flashing an SD card with Kali gets you going
+  quickly. A "headless" image (no desktop) boots faster; a normal image makes
+  it easier to look at captured data afterward. Either works.
+- **Kismet** — WiFi survey/capture (used by `wifi-survey/`).
+- The **aircrack-ng** suite, especially `airmon-ng` and `aireplay-ng` (used by
+  `deauth-attack/` and for putting cards into monitor mode).
+- **Python 3** and **scapy** (used by `deauth-defense/`).
+- Any drivers your Alfa WiFi card or GPS module need.
+
+Each tool's README lists the one install command for its own requirements, so
+you only install what the tool you picked actually uses.
+
+## A note on the project name
+
+This project is called **WiMapper** — the long-term goal is a WiFi survey tool
+that maps the layout of a physical space from signal strength. For now the
+[wifi-survey/](wifi-survey/) folder covers the Kismet-based survey workflow, and
+it is where a dedicated mapper tool will live when it is ready.
+
+## Use responsibly
+
+Several tools here transmit or can disrupt WiFi. Only use them on networks and
+devices you own or have explicit, written permission to test. Sending
+deauthentication frames at networks you do not control is illegal in many
+places.
