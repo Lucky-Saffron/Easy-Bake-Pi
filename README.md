@@ -92,6 +92,10 @@ For the full walkthrough, with pictures of the wiring and every step spelled out
 - A USB GPS puck, plugged into another USB port.
 - A small motion sensor board (an "MPU-9250" or "MPU-9255", about $15 online), wired to the Pi with four jumper wires. Exact pins are in [docs/wimapper-setup.md](docs/wimapper-setup.md).
 
+A few words used below: **Kismet** is the program that listens for nearby WiFi devices. **I2C** is the way the motion sensor board connects to the Pi. The **MPU-9250** is the name of that 9-axis motion sensor board.
+
+**About the clock:** WiMapper does not set the Pi's clock from GPS. The motion sensor, GPS and Kismet all use the same Pi clock, so if the clock jumps during a walk everything shifts together and the map is still fine (it just shows up as a brief gap in the recording).
+
 ## Install it (once)
 
 On the Pi, with it connected to the internet, paste this one block into a Terminal window and wait for it to finish:
@@ -105,7 +109,7 @@ This downloads WiMapper and turns on recording for every future walk — you do 
 1. Power on the Pi outside, where you have a clear view of the sky, and wait about two minutes so the GPS can get its bearings.
 2. Walk straight toward the building's entrance, without turning or stopping.
 3. Go inside and slow down to a steady, even pace.
-4. Trace the inside walls all the way around, keeping the walls on your right (this is a clockwise loop).
+4. Trace the inside walls all the way around, keeping the walls on your right (this is a clockwise loop; going the other way round also works, as long as you trace the walls and finish back at the start).
 5. Finish back at the same door you came in through.
 6. Before pulling the power, shut the Pi down properly. Paste this and wait for the lights to stop blinking:
 ```
@@ -114,11 +118,11 @@ sudo shutdown now
 
 ## Make the map
 
-Back on a computer with WiMapper installed, run this with your walk's folder and the name of the map file you want:
+After the walk, power the Pi back on and run this in a Terminal window on the Pi itself (no files need copying first). Replace `session-NAME` with your walk's folder name; to see the names, paste `ls /var/lib/wimapper`:
 ```
-wimapper-map /var/lib/wimapper/session-NAME map.kmz
+sudo /opt/wimapper/venv/bin/wimapper-map /var/lib/wimapper/session-NAME ~/map.kmz
 ```
-This reads that walk's recording and writes a single `map.kmz` file.
+This reads that walk's recording and writes a single `map.kmz` file into your home folder on the Pi. To get it onto your computer, either copy it with a USB stick, or from your computer run `scp YOUR-PI-USERNAME@YOUR-PI-ADDRESS:map.kmz .` (the Pi's address is shown by `hostname -I` on the Pi). If it prints a short message instead of making a map, read it: it says which file it could not find.
 
 ## Viewing the map
 

@@ -12,6 +12,9 @@ fi
 SRC="$(cd "$(dirname "$0")" && pwd)"
 APP=/opt/wimapper
 
+# Refresh the package lists first so an out-of-date Pi image can still find everything.
+sudo apt-get update
+
 # Install the system tools needed to build a Python environment.
 sudo apt-get install -y python3-venv python3-pip i2c-tools gpsd
 

@@ -15,7 +15,10 @@ CLOCK_CHECK_S = 10.0  # how often to re-check the wall clock (survives power los
 
 
 def main() -> None:
-    """Start a session, log IMU and GPS until stopped, and keep clock/time metadata current."""
+    """Start a session, log IMU and GPS until stopped, and keep clock/time metadata current.
+
+    The clock is never adjusted here; a step is only detected and recorded (see ``clock.py``).
+    """
     p = argparse.ArgumentParser(description="WiMapper capture")
     p.add_argument("--base-dir", default="/var/lib/wimapper")
     p.add_argument("--rate", type=float, default=50.0)

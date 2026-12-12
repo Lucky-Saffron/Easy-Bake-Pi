@@ -1,4 +1,11 @@
-"""Clock helpers: detect a wall-clock step (e.g. GPS time being applied mid-walk)."""
+"""Clock helpers: detect (not prevent) a wall-clock step during a walk.
+
+WiMapper does not set the system clock from GPS and does not suppress NTP.
+Instead the IMU, GPS and Kismet streams are all stamped from the same
+``time.time()`` clock, so a step in that clock shifts every stream equally and
+does not break fusion; it just looks like a brief gap in the data. A detected
+step is recorded in ``metadata.json`` as ``clock_stepped``.
+"""
 
 import time
 
