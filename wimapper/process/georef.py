@@ -6,9 +6,10 @@ GPS log format (written by capture): JSON lines, one fix per line::
 
 A line with ``"fix": false`` (other keys optional) records a lost fix.
 
-Local frame convention: the walk's own frame has +y = "forward" (the direction of
-travel at the door) and +x = to the right of that. ``heading_deg`` is the compass
-bearing of +y (0 = north, 90 = east, clockwise).
+Local frame convention (matches the PDR trajectory): origin (0, 0); +x = initial
+forward (the direction of travel at the door); +y = 90 degrees counter-clockwise of
+that, i.e. to the left. ``heading_deg`` is the compass bearing of +x (0 = north,
+90 = east, clockwise).
 """
 from __future__ import annotations
 
@@ -32,18 +33,19 @@ def load_gps(path: str | Path) -> list[GpsFix]:
         try:
             d = json.loads(line)
             t = float(d["t"])
-        except (ValueError, KeyError, TypeError):
-            continue  # unreadable line: no timestamp, nothing to reconstruct
-        ok = bool(d.get("fix")) and d.get("lat") is not None and d.get("lon") is not None
-        speed, track = d.get("speed"), d.get("track")
-        fixes.append(GpsFix(
-            t=t,
-            lat=float(d["lat"]) if ok else float("nan"),
-            lon=float(d["lon"]) if ok else float("nan"),
-            speed=None if speed is None else float(speed),
-            track=None if track is None else float(track),
-            fix=ok,
-        ))
+            ok = bool(d.get("fix")) and d.get("lat") is not None and d.get("lon") is not None
+            speed, track = d.get("speed"), d.get("track")
+            fix = GpsFix(
+                t=t,
+                lat=float(d["lat"]) if ok else float("nan"),
+                lon=float(d["lon"]) if ok else float("nan"),
+                speed=None if speed is None else float(speed),
+                track=None if track is None else float(track),
+                fix=ok,
+            )
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue  # unreadable/corrupt line: skip rather than abort the load
+        fixes.append(fix)
     fixes.sort(key=lambda f: f.t)
     return fixes
 
@@ -82,10 +84,14 @@ def compute_anchor(fixes: list[GpsFix]) -> GeoAnchor:
 
 
 def local_to_latlon(x: float, y: float, anchor: GeoAnchor) -> tuple[float, float]:
-    """Map local metres (x right, y forward) to (lat, lon) by rotating through the anchor heading."""
+    """Map PDR-frame metres (+x forward, +y left) to (lat, lon).
+
+    +x points along the compass bearing ``anchor.heading_deg``; +y is 90 degrees
+    counter-clockwise of it.
+    """
     h = math.radians(anchor.heading_deg)
-    east = x * math.cos(h) + y * math.sin(h)
-    north = -x * math.sin(h) + y * math.cos(h)
+    east = x * math.sin(h) - y * math.cos(h)
+    north = x * math.cos(h) + y * math.sin(h)
     lat = anchor.lat + north / _M_PER_DEG_LAT
     lon = anchor.lon + east / (_M_PER_DEG_LAT * math.cos(math.radians(anchor.lat)))
     return lat, lon
