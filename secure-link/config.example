@@ -44,5 +44,12 @@ HOTSPOT_SSID="field-link"
 #   no  = the name shows in the phone's WiFi list like a normal network
 HOTSPOT_HIDDEN="no"
 
-# Which WiFi radio hosts the hotspot (usually "wlan0", the built-in WiFi).
+# Which WiFi radio hosted the hotspot at setup time (a name like "wlan0"). This
+# is just for the record; the real link below is what the hotspot is tied to.
 HOTSPOT_INTERFACE="wlan0"
+
+# The built-in radio's permanent (factory) hardware address. The hotspot is
+# pinned to THIS exact radio, so it always runs on the built-in WiFi and never
+# moves onto an Alfa/USB card — even if Linux numbers the radios differently on
+# a later boot. setup.sh fills this in; the example value is not real.
+HOTSPOT_RADIO_MAC="b8:27:eb:00:11:22"

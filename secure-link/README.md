@@ -157,10 +157,11 @@ brackets.
 5. **Locking down.** It turns on the firewall, the password-guess blocker, and
    the "keep my session alive" feature. You are not asked anything here.
 6. **"Set up the Pi's WiFi hotspot now?"** Optional. Say yes to make the Pi host
-   its own WiFi network for field use. It asks which WiFi radio to use (usually
-   `wlan0`), a **network name**, whether to **hide** that name, and a
-   **password** (leave it blank and it makes a strong one and shows it to you).
-   See [The field hotspot](#the-field-hotspot-connecting-with-no-wifi) below.
+   its own WiFi network for field use. It automatically uses the Pi's **built-in
+   WiFi** (leaving any Alfa/USB adapter free for the scanning tools), then asks
+   for a **network name**, whether to **hide** that name, and a **password**
+   (leave it blank and it makes a strong one and shows it to you). See
+   [The field hotspot](#the-field-hotspot-connecting-with-no-wifi) below.
 7. **"Set up the WireGuard VPN now?"** Optional. Say yes to create a private
    tunnel and get a QR code to scan with the WireGuard phone app. See
    [The VPN](#the-vpn-reaching-the-pi-from-anywhere) below.
@@ -221,6 +222,19 @@ When you turn the hotspot on during setup, the Pi makes its **own** private WiFi
 network every time it powers on. You join that network from your phone, then log
 in exactly as you would at home. Nothing else is needed — no router, no screen.
 
+### It uses the built-in WiFi, so your Alfa card stays free
+
+The hotspot always runs on the Pi's **built-in** WiFi. Any **Alfa** (or other
+USB) WiFi adapter is left completely free for the scanning and monitoring tools
+in this kit, so the hotspot can never take the card those tools need.
+
+To make this rock-solid, the setup does **not** rely on the radio names (like
+`wlan0` and `wlan1`), because Linux can hand those out in a different order from
+one start-up to the next. Instead it locks the hotspot to the built-in radio by
+that radio's own permanent hardware address. So even on a day when the Alfa
+happens to come up as `wlan0`, the hotspot still lands on the built-in radio and
+leaves the Alfa alone.
+
 ### What you chose during setup
 
 - **A network name** (for example `field-link`). This is what you join on your
@@ -254,14 +268,15 @@ in exactly as you would at home. Nothing else is needed — no router, no screen
 To confirm the Pi's hotspot address later, run this on the Pi:
 
 ```
-nmcli -g IP4.ADDRESS device show wlan0
+nmcli -g IP4.ADDRESS connection show secure-link-hotspot
 ```
 
-### Important: one WiFi radio, one job at a time
+### Important: the built-in radio hosts, one job at a time
 
-Most Raspberry Pis have a single WiFi radio. While the hotspot is on, that radio
-is busy **hosting** your network, so the Pi will **not** also join another WiFi
-network at the same time. In the field that is exactly what you want.
+While the hotspot is on, the Pi's **built-in** radio is busy **hosting** your
+network, so the Pi will **not** also join another WiFi network on that same
+radio at the same time. In the field that is exactly what you want. (Your Alfa
+USB adapter is untouched and stays free for the scanning tools.)
 
 At home, you can still reach the Pi over its hotspot. If instead you want the Pi
 to join your normal home WiFi again, turn the hotspot off first:
@@ -503,7 +518,7 @@ harmless to keep; remove them with `sudo apt-get remove` if you wish.)
 
 - **I joined the hotspot but cannot log in.**
   - Use the hotspot address, not your home address. It is normally `10.42.0.1`;
-    confirm with `nmcli -g IP4.ADDRESS device show wlan0` on the Pi.
+    confirm with `nmcli -g IP4.ADDRESS connection show secure-link-hotspot` on the Pi.
   - Use the login port you chose (normally `22`).
 
 - **The hotspot is on but now the Pi will not join my home WiFi.** That is
