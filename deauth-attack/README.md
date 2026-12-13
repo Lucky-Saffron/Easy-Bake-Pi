@@ -128,3 +128,23 @@ blacklist brcmutil
 
 **Note:** while these lines are in place the Pi's built-in WiFi is off, so the
 device cannot use it for surveying. Remove them (and reboot) to get it back.
+
+## Make sure the script points at your Alfa card
+
+The scripts here use the WiFi interface named `wlan0`. With the Pi's onboard
+WiFi turned off (the step just above), your Alfa card is the only WiFi left, so
+it becomes `wlan0` and the scripts are correct as written.
+
+If you did **not** turn the onboard WiFi off, the names can be the other way
+round — and Linux does not always use the same name for the same card every
+boot — so check before you run. The quickest way to see which is which:
+
+```
+for d in /sys/class/net/wl*; do n=$(basename "$d"); \
+  case "$(readlink -f "$d/device")" in *"/usb"*) echo "$n = USB adapter (your Alfa)";; \
+  *) echo "$n = the Pi's built-in WiFi";; esac; done
+```
+
+Whatever name that prints for your Alfa is the one the script should use. (If
+you also installed the `secure-link` tool, the command `secure-link-radios`
+shows the same thing in plainer words.)

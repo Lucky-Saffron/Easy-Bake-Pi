@@ -24,12 +24,13 @@ numbered steps and type the commands shown.
 6. [What the setup asks you, step by step](#what-the-setup-asks-you-step-by-step)
 7. [Connecting from your phone](#connecting-from-your-phone)
 8. [The field hotspot: connecting with no WiFi](#the-field-hotspot-connecting-with-no-wifi)
-9. [The VPN: reaching the Pi from anywhere](#the-vpn-reaching-the-pi-from-anywhere)
-10. [Everyday use](#everyday-use)
-11. [Changing your choices later](#changing-your-choices-later)
-12. [Operator's field notes: staying quiet](#operators-field-notes-staying-quiet)
-13. [Undoing everything](#undoing-everything)
-14. [Troubleshooting](#troubleshooting)
+9. [Knowing which radio is which](#knowing-which-radio-is-which)
+10. [The VPN: reaching the Pi from anywhere](#the-vpn-reaching-the-pi-from-anywhere)
+11. [Everyday use](#everyday-use)
+12. [Changing your choices later](#changing-your-choices-later)
+13. [Operator's field notes: staying quiet](#operators-field-notes-staying-quiet)
+14. [Undoing everything](#undoing-everything)
+15. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -60,8 +61,14 @@ When the setup finishes, your Pi will:
    or make the Pi look like a common gadget — a phone, printer, smart-home
    device, laptop, or Bluetooth headphone.
 7. **Keep a quiet footprint.** It turns on a firewall, blocks password
-   guessers, stops the Pi announcing its name on the network, and turns off
-   Bluetooth — so the Pi draws as little attention as possible.
+   guessers, stops the Pi announcing its name on the network, turns off
+   Bluetooth, and leaves any plug-in USB WiFi adapter (like your Alfa card)
+   free for the scanning tools — so the Pi draws as little attention as
+   possible.
+8. **Tell you which radio is which.** It installs a simple command,
+   `secure-link-radios`, that shows in plain words which WiFi radio is the Pi's
+   built-in one and which is your Alfa/USB adapter, so you never point a tool at
+   the wrong one.
 
 ---
 
@@ -166,7 +173,9 @@ brackets.
    tunnel and get a QR code to scan with the WireGuard phone app. See
    [The VPN](#the-vpn-reaching-the-pi-from-anywhere) below.
 8. **"Apply these privacy protections now?"** Press Enter for Yes. This stops
-   the Pi announcing its name on the network and turns off Bluetooth.
+   the Pi announcing its name on the network, turns off Bluetooth, and leaves
+   any plug-in USB WiFi adapter (like your Alfa card) free and untouched so the
+   scanning tools keep full use of it.
 
 When it finishes, it prints exactly how to connect from your phone, including
 the Pi's current address. **Write that address down.**
@@ -298,6 +307,41 @@ hotspot and is unaffected.)
 
 ---
 
+## Knowing which radio is which
+
+A field Pi usually has **two** WiFi radios: the Pi's **built-in** one, and a
+**USB adapter** you plug in (such as an Alfa card). Linux labels them with short
+names like `wlan0` and `wlan1` — but it does **not** always give the same radio
+the same name every time the Pi starts. That makes it easy to point a tool at
+the wrong radio by mistake.
+
+The setup installs a simple command that removes the guesswork. Run it any time:
+
+```
+secure-link-radios
+```
+
+It prints something like this, in plain words:
+
+```
+  wlan0  ->  the Pi's built-in WiFi
+        address now       : d8:3a:dd:11:22:33
+  wlan1  ->  USB adapter (for example an Alfa card)
+        address now       : 00:c0:ca:aa:bb:cc
+```
+
+Now you know which name to give a tool when it asks which interface to use. (The
+hotspot does not need this — it already locks itself to the built-in radio for
+you. This is mainly for the scanning and monitoring tools, which you point at
+the radio by hand.) The command only reads information; it changes nothing.
+
+> Why the hotspot is safe regardless: the hotspot is tied to the built-in
+> radio's own permanent address, not to a name like `wlan0`, so it always runs
+> on the built-in WiFi and leaves your Alfa card free — even on a boot where the
+> names come out swapped.
+
+---
+
 ## The VPN: reaching the Pi from anywhere
 
 If you chose the WireGuard VPN during setup, the Pi created a QR code and a
@@ -351,6 +395,8 @@ whenever your phone and Pi share the same WiFi.
 - **See the Pi's current address:** `hostname -I` on the Pi.
 - **See the current MAC address:** `ip link show wlan0` on the Pi (look for the
   number after `link/ether`).
+- **See which radio is which:** `secure-link-radios` on the Pi — tells you which
+  WiFi radio is the built-in one and which is your Alfa/USB adapter.
 - **Check the hotspot is running:** `nmcli connection show --active` on the Pi
   (look for `secure-link-hotspot`).
 - **Check the VPN is running:** `sudo systemctl status wg-quick@wg0` on the Pi.
@@ -480,13 +526,16 @@ sudo nmcli connection delete secure-link-hotspot
 sudo rm -f /etc/systemd/system/secure-link.service
 sudo rm -f /etc/ssh/sshd_config.d/secure-link.conf
 sudo rm -f /etc/NetworkManager/conf.d/00-secure-link.conf
+sudo rm -f /etc/NetworkManager/conf.d/01-secure-link-unmanage-usb-wifi.conf
+sudo rm -f /usr/local/bin/secure-link-radios
 sudo rm -rf /etc/secure-link /opt/secure-link /etc/wireguard
 sudo systemctl daemon-reload
 sudo reboot
 ```
 
 (If you never set up the hotspot, the `nmcli connection delete` line will simply
-say there is nothing to delete — that is fine.)
+say there is nothing to delete — that is fine. The same goes for any file above
+that was never created.)
 
 After the reboot the Pi uses its original name and MAC address again. (The
 installed apps — SSH, tmux, the firewall, WireGuard — stay, since they are
@@ -525,6 +574,20 @@ harmless to keep; remove them with `sudo apt-get remove` if you wish.)
   expected — one WiFi radio can only do one job at a time. Turn the hotspot off
   to free the radio: `sudo nmcli connection down secure-link-hotspot` and
   `sudo nmcli connection modify secure-link-hotspot autoconnect no`.
+
+- **My Alfa / USB WiFi adapter will not connect to a normal network.** That is
+  on purpose: the privacy step leaves USB WiFi adapters free for the scanning
+  tools, so the Pi does not auto-connect them. If you actually want the Pi to
+  use a USB adapter to join a network, remove that rule and reload:
+
+  ```
+  sudo rm -f /etc/NetworkManager/conf.d/01-secure-link-unmanage-usb-wifi.conf
+  sudo systemctl reload NetworkManager
+  ```
+
+- **`secure-link-radios` says "command not found".** Run the setup script once
+  (it installs the command), or run it straight from the folder instead:
+  `sudo bash which-radio.sh`.
 
 - **The VPN will not connect.**
   - On your home WiFi, make sure the phone's config `Endpoint` is the Pi's
