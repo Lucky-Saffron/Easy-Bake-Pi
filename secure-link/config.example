@@ -24,3 +24,25 @@ MAC_MODE="preset"
 # which decide which maker the Pi appears to be. setup.sh fills this in from
 # the menu you pick; this example shows an Apple prefix.
 MAC_OUI="a4:83:e7"
+
+# --- WiFi hotspot (the Pi's own network, for field use) ---
+# When this is on, the Pi hosts its own WiFi network at boot so you can join it
+# from your phone out in the field — no router or screen needed. The hotspot
+# itself is stored as a NetworkManager connection named "secure-link-hotspot",
+# which is what brings it back on every boot. These lines are a plain-English
+# record of your choices; the password is kept securely by NetworkManager and
+# is NOT written here.
+
+# Whether the Pi hosts a hotspot: "yes" or "no".
+HOTSPOT_ENABLED="yes"
+
+# The hotspot's network name (SSID). You type this on your phone to join.
+HOTSPOT_SSID="field-link"
+
+# Whether the name is hidden from the WiFi list:
+#   yes = the name is not broadcast; you add the network by hand on the phone
+#   no  = the name shows in the phone's WiFi list like a normal network
+HOTSPOT_HIDDEN="no"
+
+# Which WiFi radio hosts the hotspot (usually "wlan0", the built-in WiFi).
+HOTSPOT_INTERFACE="wlan0"
