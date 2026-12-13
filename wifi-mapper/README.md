@@ -9,7 +9,7 @@ tool is **passive**.
 ← Back to the [project catalog](../README.md).
 
 For the full walkthrough, with pictures of the wiring and every step spelled
-out, see **[docs/wimapper-setup.md](docs/wimapper-setup.md)**. This page is the
+out, see **[OPERATING-GUIDE.md](OPERATING-GUIDE.md)**. This page is the
 short version.
 
 ## What you need
@@ -19,7 +19,7 @@ short version.
 - A **USB GPS puck**, plugged into another USB port.
 - A small **motion sensor board** (an "MPU-9250" or "MPU-9255", about $15
   online), wired to the Pi with four jumper wires. The exact pins are in
-  [docs/wimapper-setup.md](docs/wimapper-setup.md).
+  [OPERATING-GUIDE.md](OPERATING-GUIDE.md).
 
 A few words used below: **Kismet** is the program that listens for nearby WiFi
 devices. **I2C** is the way the motion sensor board connects to the Pi. The
@@ -94,5 +94,5 @@ name if it has one, and how it was secured).
   walk, and that the walk was long enough for it to hear something more than
   once.
 
-See [docs/wimapper-setup.md](docs/wimapper-setup.md) for more detail and more
+See [OPERATING-GUIDE.md](OPERATING-GUIDE.md) for more detail and more
 troubleshooting.
