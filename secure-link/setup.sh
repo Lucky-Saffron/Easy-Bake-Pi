@@ -256,16 +256,21 @@ echo "      hotspot from your phone, and log in — no router, screen, or"
 echo "      keyboard needed. You pick the network name and password, and"
 echo "      whether the name shows in the WiFi list (visible) or not (hidden)."
 echo
-echo "      Note: while the hotspot is on, the Pi uses its WiFi radio to HOST"
-echo "      the network, so it will not also join another WiFi at the same"
-echo "      time. That is exactly what you want in the field. At home you can"
-echo "      still reach it over this hotspot, or turn the hotspot off to let"
-echo "      the Pi join your normal WiFi again (see the README)."
+echo "      The hotspot uses the Pi's BUILT-IN WiFi. Any Alfa or other USB WiFi"
+echo "      adapter is left completely free for the scanning and monitoring"
+echo "      tools, so the hotspot can never take the radio those tools need."
+echo
+echo "      Note: while the hotspot is on, the built-in radio is busy HOSTING"
+echo "      the network, so the Pi will not also join another WiFi on that same"
+echo "      radio at the same time. That is exactly what you want in the field."
+echo "      At home you can still reach it over this hotspot, or turn the hotspot"
+echo "      off to let the Pi join your normal WiFi again (see the README)."
 echo
 HOTSPOT_ENABLED="no"
 HOTSPOT_SSID=""
 HOTSPOT_HIDDEN="no"
 HOTSPOT_INTERFACE=""
+HOTSPOT_RADIO_MAC=""
 if ask_yes_no "      Set up the Pi's WiFi hotspot now? [y/N]:" "N"; then
   # The hotspot relies on NetworkManager. If it is not running (some older
   # setups use a different network system), we skip rather than risk breaking
@@ -278,103 +283,149 @@ if ask_yes_no "      Set up the Pi's WiFi hotspot now? [y/N]:" "N"; then
     echo
   else
     # dnsmasq-base lets NetworkManager hand your phone an address on the
-    # hotspot. It is tiny and installs in a second.
-    apt-get install -y dnsmasq-base >/dev/null 2>&1 || true
+    # hotspot. ethtool lets us read a radio's permanent (factory) address.
+    # Both are tiny and install in a second.
+    apt-get install -y dnsmasq-base ethtool >/dev/null 2>&1 || true
 
     echo
-    echo "      Which WiFi radio should HOST the hotspot? (usually wlan0)"
-    # List only wireless radios so the choice is clear.
-    mapfile -t WIFIS < <(ls /sys/class/net | grep -E '^wl' || true)
-    if [ "${#WIFIS[@]}" -eq 0 ]; then
-      # Fall back to a sensible default if we cannot detect one.
-      HOTSPOT_INTERFACE="wlan0"
-      echo "      (Could not list WiFi radios; using wlan0.)"
-    elif [ "${#WIFIS[@]}" -eq 1 ]; then
-      HOTSPOT_INTERFACE="${WIFIS[0]}"
-      echo "      Using the only WiFi radio found: $HOTSPOT_INTERFACE"
-    else
-      for i in "${!WIFIS[@]}"; do
-        printf "        %d) %s\n" "$((i+1))" "${WIFIS[$i]}"
-      done
-      read -r -p "      Pick a number [1]: " wnum || wnum=""
-      wnum="${wnum:-1}"
-      HOTSPOT_INTERFACE="${WIFIS[$((wnum-1))]:-${WIFIS[0]}}"
-    fi
-    echo
-
-    # The network name (SSID). Any text is allowed; a plain name draws less
-    # attention. If hidden, the name is not shown but you still type it on the
-    # phone to connect, so pick something you will remember.
-    read -r -p "      Network name for the hotspot [field-link]: " HOTSPOT_SSID || HOTSPOT_SSID=""
-    HOTSPOT_SSID="${HOTSPOT_SSID:-field-link}"
-
-    # Hidden or visible.
-    if ask_yes_no "      HIDE the network name from the WiFi list? [y/N]:" "N"; then
-      HOTSPOT_HIDDEN="yes"
-      echo "      The hotspot name will be HIDDEN. On your phone you add the"
-      echo "      network by hand and type the exact name '$HOTSPOT_SSID'."
-    else
-      HOTSPOT_HIDDEN="no"
-      echo "      The hotspot name '$HOTSPOT_SSID' will be VISIBLE in the WiFi list."
-    fi
-    echo
-
-    # A password protects the hotspot so only you can join. WiFi passwords must
-    # be at least 8 characters. If left blank, we make a strong one and show it.
-    HOTSPOT_PASS=""
-    while :; do
-      read -r -p "      Hotspot password (8+ characters, blank = make one for me): " HOTSPOT_PASS || HOTSPOT_PASS=""
-      if [ -z "$HOTSPOT_PASS" ]; then
-        HOTSPOT_PASS="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12)"
-        echo "      No password typed, so we made one for you: $HOTSPOT_PASS"
-        echo "      Write it down — you need it to join the hotspot."
-        break
-      elif [ "${#HOTSPOT_PASS}" -lt 8 ]; then
-        echo "      That is too short. A WiFi password needs at least 8 characters."
-      else
-        break
-      fi
+    echo "      Finding the Pi's built-in WiFi to host the hotspot..."
+    # Sort every WiFi radio into "built-in" (wired onto the Pi) and "USB" (a
+    # plug-in adapter such as an Alfa card). We tell them apart by WHERE the
+    # radio sits on the Pi: a USB adapter's device path contains "/usb". This is
+    # reliable even when Linux renames the radios (wlan0, wlan1, ...) differently
+    # from one boot to the next — which is the whole problem we are avoiding, so
+    # the hotspot never grabs the card the scanning tools need.
+    BUILTIN_WIFIS=(); USB_WIFIS=()
+    for dev in $(ls /sys/class/net 2>/dev/null | grep -E '^wl' || true); do
+      devpath="$(readlink -f "/sys/class/net/$dev/device" 2>/dev/null || true)"
+      case "$devpath" in
+        *"/usb"*) USB_WIFIS+=("$dev") ;;
+        *)        BUILTIN_WIFIS+=("$dev") ;;
+      esac
     done
+
+    HOTSPOT_INTERFACE=""
+    if [ "${#BUILTIN_WIFIS[@]}" -ge 1 ]; then
+      HOTSPOT_INTERFACE="${BUILTIN_WIFIS[0]}"
+      echo "      Using the Pi's built-in WiFi: $HOTSPOT_INTERFACE"
+      if [ "${#USB_WIFIS[@]}" -ge 1 ]; then
+        echo "      Leaving your USB WiFi adapter(s) free for scanning: ${USB_WIFIS[*]}"
+      fi
+    elif [ "${#USB_WIFIS[@]}" -ge 1 ]; then
+      echo "      No built-in WiFi was found — only a USB adapter (${USB_WIFIS[*]})."
+      echo "      Warning: hosting the hotspot on a USB adapter can clash with the"
+      echo "      scanning and monitoring tools, which also use the USB adapter."
+      if ask_yes_no "      Use ${USB_WIFIS[0]} for the hotspot anyway? [y/N]:" "N"; then
+        HOTSPOT_INTERFACE="${USB_WIFIS[0]}"
+      fi
+    else
+      echo "      No WiFi radio was found, so the hotspot cannot be set up."
+    fi
     echo
 
-    # Build the hotspot as a saved NetworkManager connection. "autoconnect yes"
-    # is what brings it back on every boot. "ipv4.method shared" makes the Pi
-    # hand your phone an address automatically (no extra setup). "mode ap" means
-    # the Pi HOSTS the network. "hidden" controls whether the name is broadcast.
-    HS_CON="secure-link-hotspot"
-    HS_HIDDEN_FLAG="no"; [ "$HOTSPOT_HIDDEN" = "yes" ] && HS_HIDDEN_FLAG="yes"
-    nmcli connection delete "$HS_CON" >/dev/null 2>&1 || true
-    nmcli connection add type wifi ifname "$HOTSPOT_INTERFACE" con-name "$HS_CON" \
-      autoconnect yes ssid "$HOTSPOT_SSID" >/dev/null 2>&1 || true
-    nmcli connection modify "$HS_CON" \
-      802-11-wireless.mode ap \
-      802-11-wireless.band bg \
-      802-11-wireless.hidden "$HS_HIDDEN_FLAG" \
-      802-11-wireless.cloned-mac-address preserve \
-      ipv4.method shared \
-      wifi-sec.key-mgmt wpa-psk \
-      wifi-sec.psk "$HOTSPOT_PASS" >/dev/null 2>&1 || true
+    if [ -z "$HOTSPOT_INTERFACE" ]; then
+      echo "      Skipping the hotspot. Everything else will still be set up."
+      echo
+    else
+      # The network name (SSID). Any text is allowed; a plain name draws less
+      # attention. If hidden, the name is not shown but you still type it on the
+      # phone to connect, so pick something you will remember.
+      read -r -p "      Network name for the hotspot [field-link]: " HOTSPOT_SSID || HOTSPOT_SSID=""
+      HOTSPOT_SSID="${HOTSPOT_SSID:-field-link}"
 
-    # Let traffic from the hotspot in (so your phone can get an address and log
-    # in). The firewall still only allows the login itself; this just lets the
-    # phone reach it over the Pi's own network.
-    ufw allow in on "$HOTSPOT_INTERFACE" >/dev/null 2>&1 || true
+      # Hidden or visible.
+      if ask_yes_no "      HIDE the network name from the WiFi list? [y/N]:" "N"; then
+        HOTSPOT_HIDDEN="yes"
+        echo "      The hotspot name will be HIDDEN. On your phone you add the"
+        echo "      network by hand and type the exact name '$HOTSPOT_SSID'."
+      else
+        HOTSPOT_HIDDEN="no"
+        echo "      The hotspot name '$HOTSPOT_SSID' will be VISIBLE in the WiFi list."
+      fi
+      echo
 
-    # Turn the hotspot on now so you can see it work without rebooting.
-    nmcli connection up "$HS_CON" >/dev/null 2>&1 || true
+      # A password protects the hotspot so only you can join. WiFi passwords
+      # must be at least 8 characters. Blank = we make a strong one and show it.
+      HOTSPOT_PASS=""
+      while :; do
+        read -r -p "      Hotspot password (8+ characters, blank = make one for me): " HOTSPOT_PASS || HOTSPOT_PASS=""
+        if [ -z "$HOTSPOT_PASS" ]; then
+          HOTSPOT_PASS="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12)"
+          echo "      No password typed, so we made one for you: $HOTSPOT_PASS"
+          echo "      Write it down — you need it to join the hotspot."
+          break
+        elif [ "${#HOTSPOT_PASS}" -lt 8 ]; then
+          echo "      That is too short. A WiFi password needs at least 8 characters."
+        else
+          break
+        fi
+      done
+      echo
 
-    # Find the address the Pi gave itself on the hotspot (your phone logs in to
-    # this). NetworkManager's shared mode normally uses 10.42.0.1.
-    sleep 2
-    HOTSPOT_IP="$(ip -4 addr show "$HOTSPOT_INTERFACE" 2>/dev/null \
-      | awk '/inet /{print $2}' | cut -d/ -f1 | head -n1)"
-    [ -n "$HOTSPOT_IP" ] || HOTSPOT_IP="10.42.0.1"
+      # Read the radio's PERMANENT (factory) address. We pin the hotspot to this
+      # exact radio, so it always lands on the chosen built-in WiFi and never on
+      # the Alfa, no matter how Linux numbers the radios at boot. ethtool reports
+      # the permanent address even when the live address has been changed for
+      # privacy by the MAC step above.
+      HOTSPOT_RADIO_MAC="$(ethtool -P "$HOTSPOT_INTERFACE" 2>/dev/null | awk '{print $NF}')"
+      case "$HOTSPOT_RADIO_MAC" in
+        ""|*00:00:00:00:00:00)
+          # ethtool could not give a usable permanent address; fall back to the
+          # radio's current address.
+          HOTSPOT_RADIO_MAC="$(cat "/sys/class/net/$HOTSPOT_INTERFACE/address" 2>/dev/null || true)"
+          ;;
+      esac
 
-    HOTSPOT_ENABLED="yes"
-    echo "      Hotspot is ready:"
-    echo "        Network name : $HOTSPOT_SSID  ($([ "$HOTSPOT_HIDDEN" = yes ] && echo HIDDEN || echo visible))"
-    echo "        Password     : $HOTSPOT_PASS"
-    echo "        Pi's address : $HOTSPOT_IP   (log in to this once you have joined)"
+      # Build the hotspot as a saved NetworkManager connection. "autoconnect yes"
+      # is what brings it back on every boot. "ipv4.method shared" makes the Pi
+      # hand your phone an address automatically. "mode ap" means the Pi HOSTS
+      # the network. "hidden" controls whether the name is broadcast.
+      HS_CON="secure-link-hotspot"
+      HS_HIDDEN_FLAG="no"; [ "$HOTSPOT_HIDDEN" = "yes" ] && HS_HIDDEN_FLAG="yes"
+      nmcli connection delete "$HS_CON" >/dev/null 2>&1 || true
+      if [ -n "$HOTSPOT_RADIO_MAC" ]; then
+        # "ifname *" = not tied to a radio NAME (wlan0/wlan1); the mac-address
+        # below ties it to the exact physical radio instead.
+        nmcli connection add type wifi ifname '*' con-name "$HS_CON" \
+          autoconnect yes ssid "$HOTSPOT_SSID" >/dev/null 2>&1 || true
+        nmcli connection modify "$HS_CON" \
+          802-11-wireless.mac-address "$HOTSPOT_RADIO_MAC" >/dev/null 2>&1 || true
+      else
+        # No address to pin to; fall back to pinning by the radio's name.
+        nmcli connection add type wifi ifname "$HOTSPOT_INTERFACE" con-name "$HS_CON" \
+          autoconnect yes ssid "$HOTSPOT_SSID" >/dev/null 2>&1 || true
+      fi
+      nmcli connection modify "$HS_CON" \
+        802-11-wireless.mode ap \
+        802-11-wireless.band bg \
+        802-11-wireless.hidden "$HS_HIDDEN_FLAG" \
+        802-11-wireless.cloned-mac-address preserve \
+        ipv4.method shared \
+        wifi-sec.key-mgmt wpa-psk \
+        wifi-sec.psk "$HOTSPOT_PASS" >/dev/null 2>&1 || true
+
+      # Let traffic from the hotspot in (so your phone can get an address and log
+      # in). The firewall still only allows the login itself; this just lets the
+      # phone reach it over the Pi's own network.
+      ufw allow in on "$HOTSPOT_INTERFACE" >/dev/null 2>&1 || true
+
+      # Turn the hotspot on now so you can see it work without rebooting.
+      nmcli connection up "$HS_CON" >/dev/null 2>&1 || true
+
+      # Find the address the Pi gave itself on the hotspot (your phone logs in to
+      # this). NetworkManager's shared mode normally uses 10.42.0.1.
+      sleep 2
+      HOTSPOT_IP="$(ip -4 addr show "$HOTSPOT_INTERFACE" 2>/dev/null \
+        | awk '/inet /{print $2}' | cut -d/ -f1 | head -n1)"
+      [ -n "$HOTSPOT_IP" ] || HOTSPOT_IP="10.42.0.1"
+
+      HOTSPOT_ENABLED="yes"
+      echo "      Hotspot is ready:"
+      echo "        Network name : $HOTSPOT_SSID  ($([ "$HOTSPOT_HIDDEN" = yes ] && echo HIDDEN || echo visible))"
+      echo "        Password     : $HOTSPOT_PASS"
+      echo "        Radio        : $HOTSPOT_INTERFACE  (pinned, so it stays on this one radio)"
+      echo "        Pi's address : $HOTSPOT_IP   (log in to this once you have joined)"
+    fi
   fi
 else
   echo "      Skipped. You can run this script again any time to add the hotspot."
@@ -389,12 +440,15 @@ cat >> "$CONFIG_FILE" <<EOF
 # HOTSPOT_ENABLED : yes if the Pi hosts a hotspot, no otherwise
 # HOTSPOT_SSID    : the network name
 # HOTSPOT_HIDDEN  : yes = name is not broadcast, no = name shows in WiFi list
-# HOTSPOT_INTERFACE : which WiFi radio hosts it
+# HOTSPOT_INTERFACE : which WiFi radio hosted it at setup time (name only)
+# HOTSPOT_RADIO_MAC : the radio's permanent address; the hotspot is pinned to
+#                     THIS exact radio, so it never moves onto the Alfa card
 # (The password is stored securely by NetworkManager, not in this file.)
 HOTSPOT_ENABLED="$HOTSPOT_ENABLED"
 HOTSPOT_SSID="$HOTSPOT_SSID"
 HOTSPOT_HIDDEN="$HOTSPOT_HIDDEN"
 HOTSPOT_INTERFACE="$HOTSPOT_INTERFACE"
+HOTSPOT_RADIO_MAC="$HOTSPOT_RADIO_MAC"
 EOF
 
 # ----------------------------------------------------------------------------
