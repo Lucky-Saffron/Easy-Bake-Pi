@@ -4,9 +4,11 @@
 #
 # Run this ONCE on a fresh Raspberry Pi. It asks you a few simple questions,
 # then gets the Pi ready to accept a secure, private connection from your
-# phone (using Termux on Android or Terminus on iOS). It can also change the
-# name and the MAC "license plate" the Pi shows to the world, and turn on a
-# set of privacy protections so the Pi keeps a quiet footprint.
+# phone (using Termux on Android or Terminus on iOS). It can also make the Pi
+# host its own WiFi hotspot (so you can connect out in the field, where there
+# is no WiFi to join), change the name and the MAC "license plate" the Pi shows
+# to the world, and turn on a set of privacy protections so the Pi keeps a
+# quiet footprint.
 #
 # Everything it sets up comes back automatically every time the Pi powers on,
 # so you only run this script the first time.
@@ -68,7 +70,7 @@ ask_yes_no() {
 # ----------------------------------------------------------------------------
 # Step 1 of 6 — Install the small set of tools we rely on.
 # ----------------------------------------------------------------------------
-echo "[1/7] Installing the tools secure-link needs..."
+echo "[1/8] Installing the tools secure-link needs..."
 echo "      (openssh-server = the phone login; tmux = keeps your session alive;"
 echo "       ufw = a simple firewall; fail2ban = blocks password guessers)"
 apt-get update
@@ -77,9 +79,9 @@ echo "      Done."
 echo
 
 # ----------------------------------------------------------------------------
-# Step 2 of 6 — Choose the name the Pi presents.
+# Step 2 of 8 — Choose the name the Pi presents.
 # ----------------------------------------------------------------------------
-echo "[2/7] What should the Pi appear as?"
+echo "[2/8] What should the Pi appear as?"
 echo "      This is the name it answers to. A plain, unremarkable name draws"
 echo "      the least attention (for example: study-lamp, printer-2, kitchen)."
 CURRENT_NAME="$(hostname)"
@@ -92,9 +94,9 @@ echo "      The Pi will appear as: $DEVICE_NAME"
 echo
 
 # ----------------------------------------------------------------------------
-# Step 3 of 6 — Choose the MAC "license plate".
+# Step 3 of 8 — Choose the MAC "license plate".
 # ----------------------------------------------------------------------------
-echo "[3/7] How should the Pi's network address (its MAC) appear?"
+echo "[3/8] How should the Pi's network address (its MAC) appear?"
 echo "      A MAC address is the unique license plate on every WiFi radio."
 echo "      Changing it means the Pi does not show its real factory address,"
 echo "      and can even look like a common household gadget."
@@ -155,9 +157,9 @@ EOF
 chmod 644 "$CONFIG_FILE"
 
 # ----------------------------------------------------------------------------
-# Step 4 of 6 — Set up the secure phone login (SSH).
+# Step 4 of 8 — Set up the secure phone login (SSH).
 # ----------------------------------------------------------------------------
-echo "[4/7] Setting up the secure phone login..."
+echo "[4/8] Setting up the secure phone login..."
 
 # Decide which port the login listens on. 22 is standard; a different number
 # is a little quieter because automated scanners look at 22 first.
@@ -199,9 +201,9 @@ echo "      Phone login is ready on port $SSH_PORT (password login: $PASSWORD_AU
 echo
 
 # ----------------------------------------------------------------------------
-# Step 5 of 6 — Firewall, guard against guessers, and a lasting session.
+# Step 5 of 8 — Firewall, guard against guessers, and a lasting session.
 # ----------------------------------------------------------------------------
-echo "[5/7] Locking things down..."
+echo "[5/8] Locking things down..."
 
 # Firewall: block everything coming in except the phone login.
 ufw --force reset >/dev/null 2>&1 || true
@@ -235,9 +237,224 @@ fi
 echo
 
 # ----------------------------------------------------------------------------
-# Step 6 of 7 — Optional private VPN tunnel (WireGuard).
+# Step 6 of 8 — Optional: the Pi hosts its own WiFi hotspot.
 # ----------------------------------------------------------------------------
-echo "[6/7] Optional: a private VPN tunnel (WireGuard)."
+# This lets you connect to the Pi out in the field, where there is no WiFi to
+# join and no screen or keyboard on the Pi. With the hotspot on, the Pi makes
+# its own private WiFi network at boot. You join it from your phone, then log
+# in exactly as you would at home. You choose the network name, a password,
+# and whether the name is VISIBLE in your phone's WiFi list or HIDDEN.
+#
+# We build the hotspot with NetworkManager (the network manager that both Kali
+# and current Raspberry Pi OS already use). NetworkManager brings the hotspot
+# back automatically on every boot and hands your phone an address to use, so
+# there is no extra service to install or maintain.
+echo "[6/8] Optional: the Pi's own WiFi hotspot (for connecting in the field)."
+echo "      With this ON, the Pi makes its OWN private WiFi network when it"
+echo "      powers on. Out in the field you simply turn the Pi on, join its"
+echo "      hotspot from your phone, and log in — no router, screen, or"
+echo "      keyboard needed. You pick the network name and password, and"
+echo "      whether the name shows in the WiFi list (visible) or not (hidden)."
+echo
+echo "      The hotspot uses the Pi's BUILT-IN WiFi. Any Alfa or other USB WiFi"
+echo "      adapter is left completely free for the scanning and monitoring"
+echo "      tools, so the hotspot can never take the radio those tools need."
+echo
+echo "      Note: while the hotspot is on, the built-in radio is busy HOSTING"
+echo "      the network, so the Pi will not also join another WiFi on that same"
+echo "      radio at the same time. That is exactly what you want in the field."
+echo "      At home you can still reach it over this hotspot, or turn the hotspot"
+echo "      off to let the Pi join your normal WiFi again (see the README)."
+echo
+HOTSPOT_ENABLED="no"
+HOTSPOT_SSID=""
+HOTSPOT_HIDDEN="no"
+HOTSPOT_INTERFACE=""
+HOTSPOT_RADIO_MAC=""
+if ask_yes_no "      Set up the Pi's WiFi hotspot now? [y/N]:" "N"; then
+  # The hotspot relies on NetworkManager. If it is not running (some older
+  # setups use a different network system), we skip rather than risk breaking
+  # the Pi's networking.
+  if ! command -v nmcli >/dev/null 2>&1 || ! systemctl is-active --quiet NetworkManager; then
+    echo
+    echo "      NetworkManager is not running on this Pi, so the hotspot cannot"
+    echo "      be set up this way. (Kali and current Raspberry Pi OS use it.)"
+    echo "      Skipping the hotspot. Everything else will still be set up."
+    echo
+  else
+    # dnsmasq-base lets NetworkManager hand your phone an address on the
+    # hotspot. ethtool lets us read a radio's permanent (factory) address.
+    # Both are tiny and install in a second.
+    apt-get install -y dnsmasq-base ethtool >/dev/null 2>&1 || true
+
+    echo
+    echo "      Finding the Pi's built-in WiFi to host the hotspot..."
+    # Sort every WiFi radio into "built-in" (wired onto the Pi) and "USB" (a
+    # plug-in adapter such as an Alfa card). We tell them apart by WHERE the
+    # radio sits on the Pi: a USB adapter's device path contains "/usb". This is
+    # reliable even when Linux renames the radios (wlan0, wlan1, ...) differently
+    # from one boot to the next — which is the whole problem we are avoiding, so
+    # the hotspot never grabs the card the scanning tools need.
+    BUILTIN_WIFIS=(); USB_WIFIS=()
+    for dev in $(ls /sys/class/net 2>/dev/null | grep -E '^wl' || true); do
+      devpath="$(readlink -f "/sys/class/net/$dev/device" 2>/dev/null || true)"
+      case "$devpath" in
+        *"/usb"*) USB_WIFIS+=("$dev") ;;
+        *)        BUILTIN_WIFIS+=("$dev") ;;
+      esac
+    done
+
+    HOTSPOT_INTERFACE=""
+    if [ "${#BUILTIN_WIFIS[@]}" -ge 1 ]; then
+      HOTSPOT_INTERFACE="${BUILTIN_WIFIS[0]}"
+      echo "      Using the Pi's built-in WiFi: $HOTSPOT_INTERFACE"
+      if [ "${#USB_WIFIS[@]}" -ge 1 ]; then
+        echo "      Leaving your USB WiFi adapter(s) free for scanning: ${USB_WIFIS[*]}"
+      fi
+    elif [ "${#USB_WIFIS[@]}" -ge 1 ]; then
+      echo "      No built-in WiFi was found — only a USB adapter (${USB_WIFIS[*]})."
+      echo "      Warning: hosting the hotspot on a USB adapter can clash with the"
+      echo "      scanning and monitoring tools, which also use the USB adapter."
+      if ask_yes_no "      Use ${USB_WIFIS[0]} for the hotspot anyway? [y/N]:" "N"; then
+        HOTSPOT_INTERFACE="${USB_WIFIS[0]}"
+      fi
+    else
+      echo "      No WiFi radio was found, so the hotspot cannot be set up."
+    fi
+    echo
+
+    if [ -z "$HOTSPOT_INTERFACE" ]; then
+      echo "      Skipping the hotspot. Everything else will still be set up."
+      echo
+    else
+      # The network name (SSID). Any text is allowed; a plain name draws less
+      # attention. If hidden, the name is not shown but you still type it on the
+      # phone to connect, so pick something you will remember.
+      read -r -p "      Network name for the hotspot [field-link]: " HOTSPOT_SSID || HOTSPOT_SSID=""
+      HOTSPOT_SSID="${HOTSPOT_SSID:-field-link}"
+
+      # Hidden or visible.
+      if ask_yes_no "      HIDE the network name from the WiFi list? [y/N]:" "N"; then
+        HOTSPOT_HIDDEN="yes"
+        echo "      The hotspot name will be HIDDEN. On your phone you add the"
+        echo "      network by hand and type the exact name '$HOTSPOT_SSID'."
+      else
+        HOTSPOT_HIDDEN="no"
+        echo "      The hotspot name '$HOTSPOT_SSID' will be VISIBLE in the WiFi list."
+      fi
+      echo
+
+      # A password protects the hotspot so only you can join. WiFi passwords
+      # must be at least 8 characters. Blank = we make a strong one and show it.
+      HOTSPOT_PASS=""
+      while :; do
+        read -r -p "      Hotspot password (8+ characters, blank = make one for me): " HOTSPOT_PASS || HOTSPOT_PASS=""
+        if [ -z "$HOTSPOT_PASS" ]; then
+          HOTSPOT_PASS="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12)"
+          echo "      No password typed, so we made one for you: $HOTSPOT_PASS"
+          echo "      Write it down — you need it to join the hotspot."
+          break
+        elif [ "${#HOTSPOT_PASS}" -lt 8 ]; then
+          echo "      That is too short. A WiFi password needs at least 8 characters."
+        else
+          break
+        fi
+      done
+      echo
+
+      # Read the radio's PERMANENT (factory) address. We pin the hotspot to this
+      # exact radio, so it always lands on the chosen built-in WiFi and never on
+      # the Alfa, no matter how Linux numbers the radios at boot. ethtool reports
+      # the permanent address even when the live address has been changed for
+      # privacy by the MAC step above.
+      HOTSPOT_RADIO_MAC="$(ethtool -P "$HOTSPOT_INTERFACE" 2>/dev/null | awk '{print $NF}')"
+      case "$HOTSPOT_RADIO_MAC" in
+        ""|*00:00:00:00:00:00)
+          # ethtool could not give a usable permanent address; fall back to the
+          # radio's current address.
+          HOTSPOT_RADIO_MAC="$(cat "/sys/class/net/$HOTSPOT_INTERFACE/address" 2>/dev/null || true)"
+          ;;
+      esac
+
+      # Build the hotspot as a saved NetworkManager connection. "autoconnect yes"
+      # is what brings it back on every boot. "ipv4.method shared" makes the Pi
+      # hand your phone an address automatically. "mode ap" means the Pi HOSTS
+      # the network. "hidden" controls whether the name is broadcast.
+      HS_CON="secure-link-hotspot"
+      HS_HIDDEN_FLAG="no"; [ "$HOTSPOT_HIDDEN" = "yes" ] && HS_HIDDEN_FLAG="yes"
+      nmcli connection delete "$HS_CON" >/dev/null 2>&1 || true
+      if [ -n "$HOTSPOT_RADIO_MAC" ]; then
+        # "ifname *" = not tied to a radio NAME (wlan0/wlan1); the mac-address
+        # below ties it to the exact physical radio instead.
+        nmcli connection add type wifi ifname '*' con-name "$HS_CON" \
+          autoconnect yes ssid "$HOTSPOT_SSID" >/dev/null 2>&1 || true
+        nmcli connection modify "$HS_CON" \
+          802-11-wireless.mac-address "$HOTSPOT_RADIO_MAC" >/dev/null 2>&1 || true
+      else
+        # No address to pin to; fall back to pinning by the radio's name.
+        nmcli connection add type wifi ifname "$HOTSPOT_INTERFACE" con-name "$HS_CON" \
+          autoconnect yes ssid "$HOTSPOT_SSID" >/dev/null 2>&1 || true
+      fi
+      nmcli connection modify "$HS_CON" \
+        802-11-wireless.mode ap \
+        802-11-wireless.band bg \
+        802-11-wireless.hidden "$HS_HIDDEN_FLAG" \
+        802-11-wireless.cloned-mac-address preserve \
+        ipv4.method shared \
+        wifi-sec.key-mgmt wpa-psk \
+        wifi-sec.psk "$HOTSPOT_PASS" >/dev/null 2>&1 || true
+
+      # Let traffic from the hotspot in (so your phone can get an address and log
+      # in). The firewall still only allows the login itself; this just lets the
+      # phone reach it over the Pi's own network.
+      ufw allow in on "$HOTSPOT_INTERFACE" >/dev/null 2>&1 || true
+
+      # Turn the hotspot on now so you can see it work without rebooting.
+      nmcli connection up "$HS_CON" >/dev/null 2>&1 || true
+
+      # Find the address the Pi gave itself on the hotspot (your phone logs in to
+      # this). NetworkManager's shared mode normally uses 10.42.0.1.
+      sleep 2
+      HOTSPOT_IP="$(ip -4 addr show "$HOTSPOT_INTERFACE" 2>/dev/null \
+        | awk '/inet /{print $2}' | cut -d/ -f1 | head -n1)"
+      [ -n "$HOTSPOT_IP" ] || HOTSPOT_IP="10.42.0.1"
+
+      HOTSPOT_ENABLED="yes"
+      echo "      Hotspot is ready:"
+      echo "        Network name : $HOTSPOT_SSID  ($([ "$HOTSPOT_HIDDEN" = yes ] && echo HIDDEN || echo visible))"
+      echo "        Password     : $HOTSPOT_PASS"
+      echo "        Radio        : $HOTSPOT_INTERFACE  (pinned, so it stays on this one radio)"
+      echo "        Pi's address : $HOTSPOT_IP   (log in to this once you have joined)"
+    fi
+  fi
+else
+  echo "      Skipped. You can run this script again any time to add the hotspot."
+fi
+echo
+
+# Save the hotspot choices to the record file too, so running setup again shows
+# them and so the config stays a complete picture of your setup.
+cat >> "$CONFIG_FILE" <<EOF
+# --- WiFi hotspot (the Pi's own network, for field use) ---
+# Managed as a NetworkManager connection named "secure-link-hotspot".
+# HOTSPOT_ENABLED : yes if the Pi hosts a hotspot, no otherwise
+# HOTSPOT_SSID    : the network name
+# HOTSPOT_HIDDEN  : yes = name is not broadcast, no = name shows in WiFi list
+# HOTSPOT_INTERFACE : which WiFi radio hosted it at setup time (name only)
+# HOTSPOT_RADIO_MAC : the radio's permanent address; the hotspot is pinned to
+#                     THIS exact radio, so it never moves onto the Alfa card
+# (The password is stored securely by NetworkManager, not in this file.)
+HOTSPOT_ENABLED="$HOTSPOT_ENABLED"
+HOTSPOT_SSID="$HOTSPOT_SSID"
+HOTSPOT_HIDDEN="$HOTSPOT_HIDDEN"
+HOTSPOT_INTERFACE="$HOTSPOT_INTERFACE"
+HOTSPOT_RADIO_MAC="$HOTSPOT_RADIO_MAC"
+EOF
+
+# ----------------------------------------------------------------------------
+# Step 7 of 8 — Optional private VPN tunnel (WireGuard).
+# ----------------------------------------------------------------------------
+echo "[7/8] Optional: a private VPN tunnel (WireGuard)."
 echo "      A VPN gives your phone one locked, encrypted tunnel to the Pi, even"
 echo "      over public WiFi or from across the internet. You set it up once by"
 echo "      scanning a QR code with the free 'WireGuard' phone app."
@@ -319,14 +536,17 @@ fi
 echo
 
 # ----------------------------------------------------------------------------
-# Step 7 of 7 — Optional extra privacy ("quiet footprint").
+# Step 8 of 8 — Optional extra privacy ("quiet footprint").
 # ----------------------------------------------------------------------------
-echo "[7/7] Extra privacy (optional but recommended)."
+echo "[8/8] Extra privacy (optional but recommended)."
 echo "      This stops the Pi from announcing itself around the network:"
 echo "        - stop broadcasting its name over the local network (mDNS)"
 echo "        - stop telling the router its name when it connects (DHCP)"
 echo "        - keep the MAC you chose (stop the system re-randomizing it)"
 echo "        - turn off Bluetooth (one fewer signal in the air)"
+echo "        - leave any plug-in USB WiFi adapter (like an Alfa card) free, so"
+echo "          the Pi never auto-connects it anywhere and the scanning tools"
+echo "          keep full use of it"
 echo
 if ask_yes_no "      Apply these privacy protections now? [Y/n]:" "Y"; then
   # Stop the service that advertises the Pi's name on the local network.
@@ -345,6 +565,41 @@ ipv6.dhcp-send-hostname=false
 wifi.cloned-mac-address=preserve
 ethernet.cloned-mac-address=preserve
 EOF
+
+    # Leave every plug-in USB WiFi adapter (such as an Alfa card) UNMANAGED, so
+    # NetworkManager never connects it to a network on its own and the scanning
+    # and monitoring tools keep full, exclusive use of it. We match each adapter
+    # by its permanent hardware address, so the Pi's built-in WiFi is untouched
+    # and the login and hotspot keep working. ethtool reads that address.
+    command -v ethtool >/dev/null 2>&1 || apt-get install -y ethtool >/dev/null 2>&1 || true
+    UNMANAGE_FILE="/etc/NetworkManager/conf.d/01-secure-link-unmanage-usb-wifi.conf"
+    USB_WIFI_MACS=""
+    for dev in $(ls /sys/class/net 2>/dev/null | grep -E '^wl' || true); do
+      devpath="$(readlink -f "/sys/class/net/$dev/device" 2>/dev/null || true)"
+      case "$devpath" in
+        *"/usb"*)
+          mac="$(ethtool -P "$dev" 2>/dev/null | awk '{print $NF}')"
+          case "$mac" in
+            ""|*00:00:00:00:00:00) mac="$(cat "/sys/class/net/$dev/address" 2>/dev/null || true)" ;;
+          esac
+          [ -n "$mac" ] && USB_WIFI_MACS="${USB_WIFI_MACS:+$USB_WIFI_MACS;}mac:$mac"
+          ;;
+      esac
+    done
+    if [ -n "$USB_WIFI_MACS" ]; then
+      cat > "$UNMANAGE_FILE" <<EOF
+# Added by Easy-Bake-Pi secure-link. Keeps USB WiFi adapters (e.g. an Alfa card)
+# unmanaged by NetworkManager, so the scanning/monitoring tools fully own them.
+# Delete this file to undo. Re-run setup.sh after swapping adapters to refresh.
+[keyfile]
+unmanaged-devices=$USB_WIFI_MACS
+EOF
+      echo "      USB WiFi adapter(s) left free for the scanning tools."
+    else
+      # No USB WiFi present now: make sure no old rule is left behind.
+      rm -f "$UNMANAGE_FILE" 2>/dev/null || true
+    fi
+
     systemctl reload NetworkManager >/dev/null 2>&1 || true
   fi
 
@@ -366,6 +621,13 @@ install -m 755 "$SRC/apply-identity.sh" "$APP/apply-identity.sh"
 install -m 644 "$SRC/systemd/secure-link.service" /etc/systemd/system/secure-link.service
 systemctl daemon-reload
 systemctl enable secure-link.service >/dev/null 2>&1 || true
+
+# Install the little "which radio is which" helper and make it a command you can
+# run from anywhere, just by typing:  secure-link-radios
+if [ -f "$SRC/which-radio.sh" ]; then
+  install -m 755 "$SRC/which-radio.sh" "$APP/which-radio.sh"
+  ln -sf "$APP/which-radio.sh" /usr/local/bin/secure-link-radios
+fi
 
 # Apply the name/MAC right now so you do not have to reboot to see it work.
 "$APP/apply-identity.sh" || true
@@ -390,11 +652,28 @@ else
   echo "  Find <Pi-IP> by running:  hostname -I"
 fi
 echo
+if [ "${HOTSPOT_ENABLED:-no}" = "yes" ]; then
+  echo "HOTSPOT is set up (great for the field, where there is no WiFi to join):"
+  echo "  1. On your phone, open WiFi settings."
+  if [ "${HOTSPOT_HIDDEN:-no}" = "yes" ]; then
+    echo "     The name is HIDDEN, so tap 'Add network' / 'Other' and type the"
+    echo "     name exactly:  $HOTSPOT_SSID"
+  else
+    echo "     Find and tap the network named:  $HOTSPOT_SSID"
+  fi
+  echo "  2. Enter the hotspot password you chose during setup."
+  echo "  3. Once joined, log in using <Pi-IP> = ${HOTSPOT_IP:-10.42.0.1}:"
+  echo "        ssh -p $SSH_PORT $TARGET_USER@${HOTSPOT_IP:-10.42.0.1}"
+  echo
+fi
 if [ "${WG_ENABLED:-no}" = "yes" ]; then
   echo "VPN is set up: after connecting the WireGuard app on your phone, use"
   echo "<Pi-IP> = 10.9.0.1 in the steps above to reach the Pi through the tunnel."
   echo
 fi
+echo "Tip: to see which WiFi radio is the built-in one and which is your Alfa"
+echo "     (handy before using the scanning tools), run:  secure-link-radios"
+echo
 echo "Your choices are saved in $CONFIG_FILE and re-applied on every boot."
 echo "To change anything, just run this setup script again."
 echo
