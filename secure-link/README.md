@@ -23,12 +23,13 @@ numbered steps and type the commands shown.
 5. [Quick start (from a fresh install)](#quick-start-from-a-fresh-install)
 6. [What the setup asks you, step by step](#what-the-setup-asks-you-step-by-step)
 7. [Connecting from your phone](#connecting-from-your-phone)
-8. [The VPN: reaching the Pi from anywhere](#the-vpn-reaching-the-pi-from-anywhere)
-9. [Everyday use](#everyday-use)
-10. [Changing your choices later](#changing-your-choices-later)
-11. [Operator's field notes: staying quiet](#operators-field-notes-staying-quiet)
-12. [Undoing everything](#undoing-everything)
-13. [Troubleshooting](#troubleshooting)
+8. [The field hotspot: connecting with no WiFi](#the-field-hotspot-connecting-with-no-wifi)
+9. [The VPN: reaching the Pi from anywhere](#the-vpn-reaching-the-pi-from-anywhere)
+10. [Everyday use](#everyday-use)
+11. [Changing your choices later](#changing-your-choices-later)
+12. [Operator's field notes: staying quiet](#operators-field-notes-staying-quiet)
+13. [Undoing everything](#undoing-everything)
+14. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -40,19 +41,25 @@ When the setup finishes, your Pi will:
    commands from your phone over an encrypted connection nobody nearby can
    read. On Android you use the free **Termux** app; on iPhone/iPad the
    **Terminus** app.
-2. **Keep your work alive if your phone drops the signal.** Walk out of range
+2. **Host its own WiFi hotspot, for the field (optional).** Out in the field
+   there is often no WiFi to join and no screen on the Pi. With the hotspot on,
+   the Pi makes its *own* private WiFi network the moment it powers on. You join
+   it from your phone and log in — no router, screen, or keyboard needed. You
+   choose the network name, a password, and whether the name is **visible** in
+   your phone's WiFi list or **hidden**.
+3. **Keep your work alive if your phone drops the signal.** Walk out of range
    or let your phone sleep, and whatever you were running keeps running. You
    reconnect and it is exactly where you left it. (This uses a tool called
    *tmux*.)
-3. **Offer a private VPN tunnel (optional).** One locked, encrypted tunnel your
+4. **Offer a private VPN tunnel (optional).** One locked, encrypted tunnel your
    phone can use even over public WiFi or from across the internet. You set it
    up by scanning a QR code with the free WireGuard app — no typing.
-4. **Appear under a name you choose.** Instead of "raspberrypi", the Pi answers
+5. **Appear under a name you choose.** Instead of "raspberrypi", the Pi answers
    to any plain name you pick, such as `study-lamp`.
-5. **Hide its real hardware address (its "MAC").** It can use a random address,
+6. **Hide its real hardware address (its "MAC").** It can use a random address,
    or make the Pi look like a common gadget — a phone, printer, smart-home
    device, laptop, or Bluetooth headphone.
-6. **Keep a quiet footprint.** It turns on a firewall, blocks password
+7. **Keep a quiet footprint.** It turns on a firewall, blocks password
    guessers, stops the Pi announcing its name on the network, and turns off
    Bluetooth — so the Pi draws as little attention as possible.
 
@@ -149,10 +156,15 @@ brackets.
    on so you are never locked out.
 5. **Locking down.** It turns on the firewall, the password-guess blocker, and
    the "keep my session alive" feature. You are not asked anything here.
-6. **"Set up the WireGuard VPN now?"** Optional. Say yes to create a private
+6. **"Set up the Pi's WiFi hotspot now?"** Optional. Say yes to make the Pi host
+   its own WiFi network for field use. It asks which WiFi radio to use (usually
+   `wlan0`), a **network name**, whether to **hide** that name, and a
+   **password** (leave it blank and it makes a strong one and shows it to you).
+   See [The field hotspot](#the-field-hotspot-connecting-with-no-wifi) below.
+7. **"Set up the WireGuard VPN now?"** Optional. Say yes to create a private
    tunnel and get a QR code to scan with the WireGuard phone app. See
    [The VPN](#the-vpn-reaching-the-pi-from-anywhere) below.
-7. **"Apply these privacy protections now?"** Press Enter for Yes. This stops
+8. **"Apply these privacy protections now?"** Press Enter for Yes. This stops
    the Pi announcing its name on the network and turns off Bluetooth.
 
 When it finishes, it prints exactly how to connect from your phone, including
@@ -197,6 +209,77 @@ VPN, below).
 
 Once connected, your commands run on the Pi. If your phone loses signal, just
 connect again — your session is waiting exactly where you left it.
+
+---
+
+## The field hotspot: connecting with no WiFi
+
+This is for using the Pi **away from home** — in a building, a car, or anywhere
+there is no WiFi network to join and no screen or keyboard on the Pi.
+
+When you turn the hotspot on during setup, the Pi makes its **own** private WiFi
+network every time it powers on. You join that network from your phone, then log
+in exactly as you would at home. Nothing else is needed — no router, no screen.
+
+### What you chose during setup
+
+- **A network name** (for example `field-link`). This is what you join on your
+  phone.
+- **Visible or hidden.** *Visible* means the name shows in your phone's WiFi
+  list like any other network. *Hidden* means the name is not broadcast; you add
+  the network by hand on the phone and type the exact name yourself. Hidden draws
+  less attention, but is a little more work to join and is **not** a substitute
+  for the password — the password is what keeps others out.
+- **A password.** You need this to join. If you left it blank, the setup made a
+  strong one and printed it; write it down.
+
+### Connecting to it in the field
+
+1. Power on the Pi and wait about a minute for it to start its hotspot.
+2. On your phone, open **WiFi settings**.
+   - **If visible:** tap the network with the name you chose.
+   - **If hidden:** tap **Add network** (Android) or **Other…** (iPhone) and
+     type the exact name you chose.
+3. Enter the hotspot password. Your phone joins the Pi's network.
+4. Open **Termux** (Android) or **Terminus** (iPhone) and log in to the Pi's
+   hotspot address, which the setup printed (normally **`10.42.0.1`**):
+
+   ```
+   ssh -p 22 pi@10.42.0.1
+   ```
+
+   (Replace `22` with your login port if you chose a different one, and `pi`
+   with your Pi login name.)
+
+To confirm the Pi's hotspot address later, run this on the Pi:
+
+```
+nmcli -g IP4.ADDRESS device show wlan0
+```
+
+### Important: one WiFi radio, one job at a time
+
+Most Raspberry Pis have a single WiFi radio. While the hotspot is on, that radio
+is busy **hosting** your network, so the Pi will **not** also join another WiFi
+network at the same time. In the field that is exactly what you want.
+
+At home, you can still reach the Pi over its hotspot. If instead you want the Pi
+to join your normal home WiFi again, turn the hotspot off first:
+
+```
+sudo nmcli connection down secure-link-hotspot
+sudo nmcli connection modify secure-link-hotspot autoconnect no
+```
+
+To turn it back on for the field:
+
+```
+sudo nmcli connection modify secure-link-hotspot autoconnect yes
+sudo nmcli connection up secure-link-hotspot
+```
+
+(If you also use the Pi over an Ethernet cable, that always works alongside the
+hotspot and is unaffected.)
 
 ---
 
@@ -253,6 +336,8 @@ whenever your phone and Pi share the same WiFi.
 - **See the Pi's current address:** `hostname -I` on the Pi.
 - **See the current MAC address:** `ip link show wlan0` on the Pi (look for the
   number after `link/ether`).
+- **Check the hotspot is running:** `nmcli connection show --active` on the Pi
+  (look for `secure-link-hotspot`).
 - **Check the VPN is running:** `sudo systemctl status wg-quick@wg0` on the Pi.
 
 ---
@@ -376,6 +461,7 @@ To return the Pi to normal:
 ```
 sudo systemctl disable --now secure-link.service
 sudo systemctl disable --now wg-quick@wg0
+sudo nmcli connection delete secure-link-hotspot
 sudo rm -f /etc/systemd/system/secure-link.service
 sudo rm -f /etc/ssh/sshd_config.d/secure-link.conf
 sudo rm -f /etc/NetworkManager/conf.d/00-secure-link.conf
@@ -383,6 +469,9 @@ sudo rm -rf /etc/secure-link /opt/secure-link /etc/wireguard
 sudo systemctl daemon-reload
 sudo reboot
 ```
+
+(If you never set up the hotspot, the `nmcli connection delete` line will simply
+say there is nothing to delete — that is fine.)
 
 After the reboot the Pi uses its original name and MAC address again. (The
 installed apps — SSH, tmux, the firewall, WireGuard — stay, since they are
@@ -401,6 +490,26 @@ harmless to keep; remove them with `sudo apt-get remove` if you wish.)
 
 - **"Connection refused."** The login service may not be running. On the Pi:
   `sudo systemctl restart ssh`.
+
+- **The Pi's hotspot does not appear on my phone.**
+  - If you chose **hidden**, it will not appear in the list by design — add it by
+    hand (**Add network** / **Other…**) and type the exact name you chose.
+  - Give the Pi a full minute after power-on to start the hotspot.
+  - Check it is running on the Pi: `nmcli connection show --active` should list
+    `secure-link-hotspot`. If not, start it with
+    `sudo nmcli connection up secure-link-hotspot`.
+  - Make sure nothing else is using that WiFi radio (the Pi cannot host the
+    hotspot and join another WiFi on the same radio at once).
+
+- **I joined the hotspot but cannot log in.**
+  - Use the hotspot address, not your home address. It is normally `10.42.0.1`;
+    confirm with `nmcli -g IP4.ADDRESS device show wlan0` on the Pi.
+  - Use the login port you chose (normally `22`).
+
+- **The hotspot is on but now the Pi will not join my home WiFi.** That is
+  expected — one WiFi radio can only do one job at a time. Turn the hotspot off
+  to free the radio: `sudo nmcli connection down secure-link-hotspot` and
+  `sudo nmcli connection modify secure-link-hotspot autoconnect no`.
 
 - **The VPN will not connect.**
   - On your home WiFi, make sure the phone's config `Endpoint` is the Pi's
