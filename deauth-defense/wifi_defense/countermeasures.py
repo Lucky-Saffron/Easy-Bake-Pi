@@ -1,7 +1,7 @@
 """Active countermeasures applied when PMF cannot block the attack.
 
 These mitigate; they do not stop deauth frames (nothing in software can). They
-cover the two achievable goals Dillon asked for:
+cover the two achievable goals Lucky-Saffron asked for:
 
 * **Protect the handshake** -- a WPA 4-way handshake is captured when a client
   is *forced to reconnect*, which is the whole point of a deauth flood. So we
