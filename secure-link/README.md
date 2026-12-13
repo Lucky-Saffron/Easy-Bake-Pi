@@ -23,12 +23,14 @@ numbered steps and type the commands shown.
 5. [Quick start (from a fresh install)](#quick-start-from-a-fresh-install)
 6. [What the setup asks you, step by step](#what-the-setup-asks-you-step-by-step)
 7. [Connecting from your phone](#connecting-from-your-phone)
-8. [The VPN: reaching the Pi from anywhere](#the-vpn-reaching-the-pi-from-anywhere)
-9. [Everyday use](#everyday-use)
-10. [Changing your choices later](#changing-your-choices-later)
-11. [Operator's field notes: staying quiet](#operators-field-notes-staying-quiet)
-12. [Undoing everything](#undoing-everything)
-13. [Troubleshooting](#troubleshooting)
+8. [The field hotspot: connecting with no WiFi](#the-field-hotspot-connecting-with-no-wifi)
+9. [Knowing which radio is which](#knowing-which-radio-is-which)
+10. [The VPN: reaching the Pi from anywhere](#the-vpn-reaching-the-pi-from-anywhere)
+11. [Everyday use](#everyday-use)
+12. [Changing your choices later](#changing-your-choices-later)
+13. [Operator's field notes: staying quiet](#operators-field-notes-staying-quiet)
+14. [Undoing everything](#undoing-everything)
+15. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -40,21 +42,33 @@ When the setup finishes, your Pi will:
    commands from your phone over an encrypted connection nobody nearby can
    read. On Android you use the free **Termux** app; on iPhone/iPad the
    **Terminus** app.
-2. **Keep your work alive if your phone drops the signal.** Walk out of range
+2. **Host its own WiFi hotspot, for the field (optional).** Out in the field
+   there is often no WiFi to join and no screen on the Pi. With the hotspot on,
+   the Pi makes its *own* private WiFi network the moment it powers on. You join
+   it from your phone and log in — no router, screen, or keyboard needed. You
+   choose the network name, a password, and whether the name is **visible** in
+   your phone's WiFi list or **hidden**.
+3. **Keep your work alive if your phone drops the signal.** Walk out of range
    or let your phone sleep, and whatever you were running keeps running. You
    reconnect and it is exactly where you left it. (This uses a tool called
    *tmux*.)
-3. **Offer a private VPN tunnel (optional).** One locked, encrypted tunnel your
+4. **Offer a private VPN tunnel (optional).** One locked, encrypted tunnel your
    phone can use even over public WiFi or from across the internet. You set it
    up by scanning a QR code with the free WireGuard app — no typing.
-4. **Appear under a name you choose.** Instead of "raspberrypi", the Pi answers
+5. **Appear under a name you choose.** Instead of "raspberrypi", the Pi answers
    to any plain name you pick, such as `study-lamp`.
-5. **Hide its real hardware address (its "MAC").** It can use a random address,
+6. **Hide its real hardware address (its "MAC").** It can use a random address,
    or make the Pi look like a common gadget — a phone, printer, smart-home
    device, laptop, or Bluetooth headphone.
-6. **Keep a quiet footprint.** It turns on a firewall, blocks password
-   guessers, stops the Pi announcing its name on the network, and turns off
-   Bluetooth — so the Pi draws as little attention as possible.
+7. **Keep a quiet footprint.** It turns on a firewall, blocks password
+   guessers, stops the Pi announcing its name on the network, turns off
+   Bluetooth, and leaves any plug-in USB WiFi adapter (like your Alfa card)
+   free for the scanning tools — so the Pi draws as little attention as
+   possible.
+8. **Tell you which radio is which.** It installs a simple command,
+   `secure-link-radios`, that shows in plain words which WiFi radio is the Pi's
+   built-in one and which is your Alfa/USB adapter, so you never point a tool at
+   the wrong one.
 
 ---
 
@@ -149,11 +163,19 @@ brackets.
    on so you are never locked out.
 5. **Locking down.** It turns on the firewall, the password-guess blocker, and
    the "keep my session alive" feature. You are not asked anything here.
-6. **"Set up the WireGuard VPN now?"** Optional. Say yes to create a private
+6. **"Set up the Pi's WiFi hotspot now?"** Optional. Say yes to make the Pi host
+   its own WiFi network for field use. It automatically uses the Pi's **built-in
+   WiFi** (leaving any Alfa/USB adapter free for the scanning tools), then asks
+   for a **network name**, whether to **hide** that name, and a **password**
+   (leave it blank and it makes a strong one and shows it to you). See
+   [The field hotspot](#the-field-hotspot-connecting-with-no-wifi) below.
+7. **"Set up the WireGuard VPN now?"** Optional. Say yes to create a private
    tunnel and get a QR code to scan with the WireGuard phone app. See
    [The VPN](#the-vpn-reaching-the-pi-from-anywhere) below.
-7. **"Apply these privacy protections now?"** Press Enter for Yes. This stops
-   the Pi announcing its name on the network and turns off Bluetooth.
+8. **"Apply these privacy protections now?"** Press Enter for Yes. This stops
+   the Pi announcing its name on the network, turns off Bluetooth, and leaves
+   any plug-in USB WiFi adapter (like your Alfa card) free and untouched so the
+   scanning tools keep full use of it.
 
 When it finishes, it prints exactly how to connect from your phone, including
 the Pi's current address. **Write that address down.**
@@ -197,6 +219,126 @@ VPN, below).
 
 Once connected, your commands run on the Pi. If your phone loses signal, just
 connect again — your session is waiting exactly where you left it.
+
+---
+
+## The field hotspot: connecting with no WiFi
+
+This is for using the Pi **away from home** — in a building, a car, or anywhere
+there is no WiFi network to join and no screen or keyboard on the Pi.
+
+When you turn the hotspot on during setup, the Pi makes its **own** private WiFi
+network every time it powers on. You join that network from your phone, then log
+in exactly as you would at home. Nothing else is needed — no router, no screen.
+
+### It uses the built-in WiFi, so your Alfa card stays free
+
+The hotspot always runs on the Pi's **built-in** WiFi. Any **Alfa** (or other
+USB) WiFi adapter is left completely free for the scanning and monitoring tools
+in this kit, so the hotspot can never take the card those tools need.
+
+To make this rock-solid, the setup does **not** rely on the radio names (like
+`wlan0` and `wlan1`), because Linux can hand those out in a different order from
+one start-up to the next. Instead it locks the hotspot to the built-in radio by
+that radio's own permanent hardware address. So even on a day when the Alfa
+happens to come up as `wlan0`, the hotspot still lands on the built-in radio and
+leaves the Alfa alone.
+
+### What you chose during setup
+
+- **A network name** (for example `field-link`). This is what you join on your
+  phone.
+- **Visible or hidden.** *Visible* means the name shows in your phone's WiFi
+  list like any other network. *Hidden* means the name is not broadcast; you add
+  the network by hand on the phone and type the exact name yourself. Hidden draws
+  less attention, but is a little more work to join and is **not** a substitute
+  for the password — the password is what keeps others out.
+- **A password.** You need this to join. If you left it blank, the setup made a
+  strong one and printed it; write it down.
+
+### Connecting to it in the field
+
+1. Power on the Pi and wait about a minute for it to start its hotspot.
+2. On your phone, open **WiFi settings**.
+   - **If visible:** tap the network with the name you chose.
+   - **If hidden:** tap **Add network** (Android) or **Other…** (iPhone) and
+     type the exact name you chose.
+3. Enter the hotspot password. Your phone joins the Pi's network.
+4. Open **Termux** (Android) or **Terminus** (iPhone) and log in to the Pi's
+   hotspot address, which the setup printed (normally **`10.42.0.1`**):
+
+   ```
+   ssh -p 22 pi@10.42.0.1
+   ```
+
+   (Replace `22` with your login port if you chose a different one, and `pi`
+   with your Pi login name.)
+
+To confirm the Pi's hotspot address later, run this on the Pi:
+
+```
+nmcli -g IP4.ADDRESS connection show secure-link-hotspot
+```
+
+### Important: the built-in radio hosts, one job at a time
+
+While the hotspot is on, the Pi's **built-in** radio is busy **hosting** your
+network, so the Pi will **not** also join another WiFi network on that same
+radio at the same time. In the field that is exactly what you want. (Your Alfa
+USB adapter is untouched and stays free for the scanning tools.)
+
+At home, you can still reach the Pi over its hotspot. If instead you want the Pi
+to join your normal home WiFi again, turn the hotspot off first:
+
+```
+sudo nmcli connection down secure-link-hotspot
+sudo nmcli connection modify secure-link-hotspot autoconnect no
+```
+
+To turn it back on for the field:
+
+```
+sudo nmcli connection modify secure-link-hotspot autoconnect yes
+sudo nmcli connection up secure-link-hotspot
+```
+
+(If you also use the Pi over an Ethernet cable, that always works alongside the
+hotspot and is unaffected.)
+
+---
+
+## Knowing which radio is which
+
+A field Pi usually has **two** WiFi radios: the Pi's **built-in** one, and a
+**USB adapter** you plug in (such as an Alfa card). Linux labels them with short
+names like `wlan0` and `wlan1` — but it does **not** always give the same radio
+the same name every time the Pi starts. That makes it easy to point a tool at
+the wrong radio by mistake.
+
+The setup installs a simple command that removes the guesswork. Run it any time:
+
+```
+secure-link-radios
+```
+
+It prints something like this, in plain words:
+
+```
+  wlan0  ->  the Pi's built-in WiFi
+        address now       : d8:3a:dd:11:22:33
+  wlan1  ->  USB adapter (for example an Alfa card)
+        address now       : 00:c0:ca:aa:bb:cc
+```
+
+Now you know which name to give a tool when it asks which interface to use. (The
+hotspot does not need this — it already locks itself to the built-in radio for
+you. This is mainly for the scanning and monitoring tools, which you point at
+the radio by hand.) The command only reads information; it changes nothing.
+
+> Why the hotspot is safe regardless: the hotspot is tied to the built-in
+> radio's own permanent address, not to a name like `wlan0`, so it always runs
+> on the built-in WiFi and leaves your Alfa card free — even on a boot where the
+> names come out swapped.
 
 ---
 
@@ -253,6 +395,10 @@ whenever your phone and Pi share the same WiFi.
 - **See the Pi's current address:** `hostname -I` on the Pi.
 - **See the current MAC address:** `ip link show wlan0` on the Pi (look for the
   number after `link/ether`).
+- **See which radio is which:** `secure-link-radios` on the Pi — tells you which
+  WiFi radio is the built-in one and which is your Alfa/USB adapter.
+- **Check the hotspot is running:** `nmcli connection show --active` on the Pi
+  (look for `secure-link-hotspot`).
 - **Check the VPN is running:** `sudo systemctl status wg-quick@wg0` on the Pi.
 
 ---
@@ -376,13 +522,20 @@ To return the Pi to normal:
 ```
 sudo systemctl disable --now secure-link.service
 sudo systemctl disable --now wg-quick@wg0
+sudo nmcli connection delete secure-link-hotspot
 sudo rm -f /etc/systemd/system/secure-link.service
 sudo rm -f /etc/ssh/sshd_config.d/secure-link.conf
 sudo rm -f /etc/NetworkManager/conf.d/00-secure-link.conf
+sudo rm -f /etc/NetworkManager/conf.d/01-secure-link-unmanage-usb-wifi.conf
+sudo rm -f /usr/local/bin/secure-link-radios
 sudo rm -rf /etc/secure-link /opt/secure-link /etc/wireguard
 sudo systemctl daemon-reload
 sudo reboot
 ```
+
+(If you never set up the hotspot, the `nmcli connection delete` line will simply
+say there is nothing to delete — that is fine. The same goes for any file above
+that was never created.)
 
 After the reboot the Pi uses its original name and MAC address again. (The
 installed apps — SSH, tmux, the firewall, WireGuard — stay, since they are
@@ -401,6 +554,40 @@ harmless to keep; remove them with `sudo apt-get remove` if you wish.)
 
 - **"Connection refused."** The login service may not be running. On the Pi:
   `sudo systemctl restart ssh`.
+
+- **The Pi's hotspot does not appear on my phone.**
+  - If you chose **hidden**, it will not appear in the list by design — add it by
+    hand (**Add network** / **Other…**) and type the exact name you chose.
+  - Give the Pi a full minute after power-on to start the hotspot.
+  - Check it is running on the Pi: `nmcli connection show --active` should list
+    `secure-link-hotspot`. If not, start it with
+    `sudo nmcli connection up secure-link-hotspot`.
+  - Make sure nothing else is using that WiFi radio (the Pi cannot host the
+    hotspot and join another WiFi on the same radio at once).
+
+- **I joined the hotspot but cannot log in.**
+  - Use the hotspot address, not your home address. It is normally `10.42.0.1`;
+    confirm with `nmcli -g IP4.ADDRESS connection show secure-link-hotspot` on the Pi.
+  - Use the login port you chose (normally `22`).
+
+- **The hotspot is on but now the Pi will not join my home WiFi.** That is
+  expected — one WiFi radio can only do one job at a time. Turn the hotspot off
+  to free the radio: `sudo nmcli connection down secure-link-hotspot` and
+  `sudo nmcli connection modify secure-link-hotspot autoconnect no`.
+
+- **My Alfa / USB WiFi adapter will not connect to a normal network.** That is
+  on purpose: the privacy step leaves USB WiFi adapters free for the scanning
+  tools, so the Pi does not auto-connect them. If you actually want the Pi to
+  use a USB adapter to join a network, remove that rule and reload:
+
+  ```
+  sudo rm -f /etc/NetworkManager/conf.d/01-secure-link-unmanage-usb-wifi.conf
+  sudo systemctl reload NetworkManager
+  ```
+
+- **`secure-link-radios` says "command not found".** Run the setup script once
+  (it installs the command), or run it straight from the folder instead:
+  `sudo bash which-radio.sh`.
 
 - **The VPN will not connect.**
   - On your home WiFi, make sure the phone's config `Endpoint` is the Pi's
