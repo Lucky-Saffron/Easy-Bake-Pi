@@ -544,6 +544,9 @@ echo "        - stop broadcasting its name over the local network (mDNS)"
 echo "        - stop telling the router its name when it connects (DHCP)"
 echo "        - keep the MAC you chose (stop the system re-randomizing it)"
 echo "        - turn off Bluetooth (one fewer signal in the air)"
+echo "        - leave any plug-in USB WiFi adapter (like an Alfa card) free, so"
+echo "          the Pi never auto-connects it anywhere and the scanning tools"
+echo "          keep full use of it"
 echo
 if ask_yes_no "      Apply these privacy protections now? [Y/n]:" "Y"; then
   # Stop the service that advertises the Pi's name on the local network.
@@ -562,6 +565,41 @@ ipv6.dhcp-send-hostname=false
 wifi.cloned-mac-address=preserve
 ethernet.cloned-mac-address=preserve
 EOF
+
+    # Leave every plug-in USB WiFi adapter (such as an Alfa card) UNMANAGED, so
+    # NetworkManager never connects it to a network on its own and the scanning
+    # and monitoring tools keep full, exclusive use of it. We match each adapter
+    # by its permanent hardware address, so the Pi's built-in WiFi is untouched
+    # and the login and hotspot keep working. ethtool reads that address.
+    command -v ethtool >/dev/null 2>&1 || apt-get install -y ethtool >/dev/null 2>&1 || true
+    UNMANAGE_FILE="/etc/NetworkManager/conf.d/01-secure-link-unmanage-usb-wifi.conf"
+    USB_WIFI_MACS=""
+    for dev in $(ls /sys/class/net 2>/dev/null | grep -E '^wl' || true); do
+      devpath="$(readlink -f "/sys/class/net/$dev/device" 2>/dev/null || true)"
+      case "$devpath" in
+        *"/usb"*)
+          mac="$(ethtool -P "$dev" 2>/dev/null | awk '{print $NF}')"
+          case "$mac" in
+            ""|*00:00:00:00:00:00) mac="$(cat "/sys/class/net/$dev/address" 2>/dev/null || true)" ;;
+          esac
+          [ -n "$mac" ] && USB_WIFI_MACS="${USB_WIFI_MACS:+$USB_WIFI_MACS;}mac:$mac"
+          ;;
+      esac
+    done
+    if [ -n "$USB_WIFI_MACS" ]; then
+      cat > "$UNMANAGE_FILE" <<EOF
+# Added by Easy-Bake-Pi secure-link. Keeps USB WiFi adapters (e.g. an Alfa card)
+# unmanaged by NetworkManager, so the scanning/monitoring tools fully own them.
+# Delete this file to undo. Re-run setup.sh after swapping adapters to refresh.
+[keyfile]
+unmanaged-devices=$USB_WIFI_MACS
+EOF
+      echo "      USB WiFi adapter(s) left free for the scanning tools."
+    else
+      # No USB WiFi present now: make sure no old rule is left behind.
+      rm -f "$UNMANAGE_FILE" 2>/dev/null || true
+    fi
+
     systemctl reload NetworkManager >/dev/null 2>&1 || true
   fi
 
@@ -583,6 +621,13 @@ install -m 755 "$SRC/apply-identity.sh" "$APP/apply-identity.sh"
 install -m 644 "$SRC/systemd/secure-link.service" /etc/systemd/system/secure-link.service
 systemctl daemon-reload
 systemctl enable secure-link.service >/dev/null 2>&1 || true
+
+# Install the little "which radio is which" helper and make it a command you can
+# run from anywhere, just by typing:  secure-link-radios
+if [ -f "$SRC/which-radio.sh" ]; then
+  install -m 755 "$SRC/which-radio.sh" "$APP/which-radio.sh"
+  ln -sf "$APP/which-radio.sh" /usr/local/bin/secure-link-radios
+fi
 
 # Apply the name/MAC right now so you do not have to reboot to see it work.
 "$APP/apply-identity.sh" || true
@@ -626,6 +671,9 @@ if [ "${WG_ENABLED:-no}" = "yes" ]; then
   echo "<Pi-IP> = 10.9.0.1 in the steps above to reach the Pi through the tunnel."
   echo
 fi
+echo "Tip: to see which WiFi radio is the built-in one and which is your Alfa"
+echo "     (handy before using the scanning tools), run:  secure-link-radios"
+echo
 echo "Your choices are saved in $CONFIG_FILE and re-applied on every boot."
 echo "To change anything, just run this setup script again."
 echo

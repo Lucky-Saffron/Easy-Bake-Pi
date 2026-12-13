@@ -122,6 +122,20 @@ You will see one or more blocks, each with an `Interface` line, for example
 Write both names down. The rest of the guide uses `wlan0` (managed) and `wlan1`
 (monitor) as examples — substitute your real names.
 
+> **Tip — be sure which radio is which.** Linux does not always give the same
+> radio the same name every boot, so confirm rather than assume. This one line
+> prints which name is the built-in WiFi and which is your Alfa/USB adapter:
+>
+> ```
+> for d in /sys/class/net/wl*; do n=$(basename "$d"); \
+>   case "$(readlink -f "$d/device")" in *"/usb"*) echo "$n = USB adapter (Alfa)";; \
+>   *) echo "$n = built-in WiFi";; esac; done
+> ```
+>
+> Use the built-in one as **managed** and the Alfa as **monitor**. (If you also
+> installed the `secure-link` tool, the command `secure-link-radios` shows the
+> same thing in plainer words.)
+
 ---
 
 ## 5. Put the second interface into monitor mode
